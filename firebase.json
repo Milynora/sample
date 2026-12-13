@@ -1,0 +1,37 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "h2go-app-bd532",
+          "appId": "1:764482983423:android:ddf91849effc61008483ca",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "h2go-app-bd532",
+          "configurations": {
+            "android": "1:764482983423:android:ddf91849effc61008483ca",
+            "ios": "1:764482983423:ios:af1859e4b143687f8483ca",
+            "web": "1:764482983423:web:241569dbded1b7c28483ca"
+          }
+        }
+      }
+    }
+  }
+}

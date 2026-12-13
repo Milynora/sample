@@ -1,0 +1,601 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function stationPath(stationId) {
+      return /databases/$(database)/documents/stations/$(stationId);
+    }
+
+    function orderPath(stationId, orderId) {
+      return /databases/$(database)/documents/stations/$(stationId)/orders/$(orderId);
+    }
+
+    function counterPath(stationId, counterId) {
+      return /databases/$(database)/documents/stations/$(stationId)/counters/$(counterId);
+    }
+
+    function riderCodePath(code) {
+      return /databases/$(database)/documents/riderCodes/$(code);
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && get(userPath(request.auth.uid)).data.get('role', '') == 'super_admin';
+    }
+
+    function stationOf(stationId) {
+      return get(stationPath(stationId));
+    }
+
+    function stationIsActive(stationId) {
+      let station = stationOf(stationId).data;
+      return station.status == 'active'
+        && (!station.keys().hasAny(['validUntil'])
+            || station.validUntil == null
+            || station.validUntil > request.time);
+    }
+
+    function isStationOwner(stationId) {
+      return isSignedIn()
+        && stationOf(stationId).data.ownerId == request.auth.uid;
+    }
+
+    function isCustomerOf(stationId) {
+      let user = get(userPath(request.auth.uid)).data;
+      return isSignedIn()
+        && user.get('role', '') == 'customer'
+        && user.get('stationId', '') == stationId;
+    }
+
+    function isRiderOf(stationId) {
+      let user = get(userPath(request.auth.uid)).data;
+      return isSignedIn()
+        && user.get('role', '') == 'rider'
+        && user.get('stationId', '') == stationId;
+    }
+
+    function isRiderAfter(uid, stationId) {
+      let user = getAfter(userPath(uid)).data;
+      return user.get('role', '') == 'rider'
+        && user.get('stationId', '') == stationId;
+    }
+
+    function riderInviteMatches(uid, userData) {
+      let code = userData.get('riderInviteCode', '');
+      let invite = getAfter(riderCodePath(code)).data;
+      return code is string
+        && code.size() > 0
+        && invite.get('used', false) == true
+        && invite.get('usedBy', '') == uid
+        && invite.get('stationId', '') == userData.get('stationId', '');
+    }
+
+    function validRiderCounter(stationId, counter) {
+      let station = stationOf(stationId).data;
+      let limit = station.get('riderLimit', 0);
+      return counter.keys().hasOnly([
+          'joinedRiders',
+          'pendingInvites',
+          'lastCode'
+        ])
+        && counter.keys().hasAll([
+          'joinedRiders',
+          'pendingInvites',
+          'lastCode'
+        ])
+        && counter.joinedRiders is int
+        && counter.pendingInvites is int
+        && counter.lastCode is string
+        && counter.joinedRiders >= 0
+        && counter.pendingInvites >= 0
+        && (limit <= 0
+            || counter.joinedRiders + counter.pendingInvites <= limit);
+    }
+
+    function riderCounterCreateIsPaired(stationId, counter) {
+      let path = riderCodePath(counter.lastCode);
+      let afterCode = getAfter(path).data;
+      return validRiderCounter(stationId, counter)
+        && (
+          (isStationOwner(stationId)
+            && !exists(path)
+            && existsAfter(path)
+            && afterCode.get('stationId', '') == stationId
+            && afterCode.get('used', false) == false
+            && counter.pendingInvites > 0)
+          ||
+          (isStationOwner(stationId)
+            && exists(path)
+            && !existsAfter(path)
+            && get(path).data.get('stationId', '') == stationId
+            && get(path).data.get('used', false) == false)
+          ||
+          (isRiderAfter(request.auth.uid, stationId)
+            && exists(path)
+            && existsAfter(path)
+            && get(path).data.get('used', false) == false
+            && afterCode.get('used', false) == true
+            && afterCode.get('usedBy', '') == request.auth.uid
+            && riderInviteMatches(
+              request.auth.uid,
+              getAfter(userPath(request.auth.uid)).data
+            ))
+        );
+    }
+
+    function riderCounterUpdateIsPaired(stationId, counter) {
+      let path = riderCodePath(counter.lastCode);
+      let beforeCode = get(path).data;
+      let afterCode = getAfter(path).data;
+      let ownerCreatesInvite = isStationOwner(stationId)
+        && !exists(path)
+        && existsAfter(path)
+        && afterCode.get('stationId', '') == stationId
+        && afterCode.get('used', false) == false
+        && counter.joinedRiders == resource.data.joinedRiders
+        && counter.pendingInvites == resource.data.pendingInvites + 1;
+      let ownerDeletesInvite = isStationOwner(stationId)
+        && exists(path)
+        && !existsAfter(path)
+        && beforeCode.get('stationId', '') == stationId
+        && beforeCode.get('used', false) == false
+        && counter.joinedRiders == resource.data.joinedRiders
+        && counter.pendingInvites == (
+          resource.data.pendingInvites > 0
+            ? resource.data.pendingInvites - 1
+            : 0
+        );
+      let riderRedeemsInvite = isRiderAfter(request.auth.uid, stationId)
+        && exists(path)
+        && existsAfter(path)
+        && beforeCode.get('used', false) == false
+        && beforeCode.get('stationId', '') == stationId
+        && afterCode.get('used', false) == true
+        && afterCode.get('usedBy', '') == request.auth.uid
+        && counter.joinedRiders == resource.data.joinedRiders + 1
+        && counter.pendingInvites == (
+          resource.data.pendingInvites > 0
+            ? resource.data.pendingInvites - 1
+            : 0
+        )
+        && riderInviteMatches(
+          request.auth.uid,
+          getAfter(userPath(request.auth.uid)).data
+        );
+      return validRiderCounter(stationId, counter)
+        && (ownerCreatesInvite || ownerDeletesInvite || riderRedeemsInvite);
+    }
+
+    function orderCounterIsPaired(stationId, counter) {
+      let order = getAfter(orderPath(stationId, counter.lastOrderId)).data;
+      return counter.keys().hasOnly(['count', 'lastOrderId', 'cycleStart'])
+        && counter.count is int
+        && counter.count > 0
+        && counter.lastOrderId is string
+        && counter.lastOrderId.size() > 0
+        && order.get('stationId', '') == stationId
+        && order.get('customerId', '') == request.auth.uid
+        && order.get('status', '') == 'pending';
+    }
+
+    function validNewOrder(stationId, order) {
+      return order.keys().hasAll([
+          'stationId',
+          'customerId',
+          'customerName',
+          'phone',
+          'address',
+          'landmark',
+          'items',
+          'subtotal',
+          'deliveryFee',
+          'total',
+          'paymentName',
+          'paymentKind',
+          'paymentStatus',
+          'referenceNo',
+          'receiptUrl',
+          'note',
+          'status',
+          'createdAt',
+          'statusTimes'
+        ])
+        && order.keys().hasOnly([
+          'stationId',
+          'customerId',
+          'customerName',
+          'phone',
+          'address',
+          'landmark',
+          'items',
+          'subtotal',
+          'deliveryFee',
+          'total',
+          'paymentName',
+          'paymentKind',
+          'paymentStatus',
+          'referenceNo',
+          'receiptUrl',
+          'note',
+          'status',
+          'createdAt',
+          'statusTimes'
+        ])
+        && order.stationId == stationId
+        && order.customerId == request.auth.uid
+        && order.status == 'pending'
+        && order.customerName is string
+        && order.phone is string
+        && order.address is string
+        && order.landmark is string
+        && order.items is list
+        && order.items.size() > 0
+        && order.subtotal is number
+        && order.subtotal >= 0
+        && order.deliveryFee is number
+        && order.deliveryFee == stationOf(stationId).data.get('deliveryFee', 0)
+        && order.total is number
+        && order.total == order.subtotal + order.deliveryFee
+        && order.paymentName is string
+        && order.paymentKind in ['online', 'on_delivery']
+        && ((order.paymentKind == 'online'
+              && order.paymentStatus == 'for_verification')
+            || (order.paymentKind == 'on_delivery'
+                && order.paymentStatus == 'unpaid'))
+        && order.referenceNo is string
+        && order.receiptUrl is string
+        && order.note is string
+        && order.createdAt == request.time
+        && order.statusTimes is map
+        && order.statusTimes.keys().hasOnly(['pending'])
+        && order.statusTimes.pending == request.time;
+    }
+
+    function validOwnerOrderUpdate(stationId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let nextStatus = request.resource.data.get('status', '');
+      let paymentUnverified = resource.data.get('paymentStatus', '') == 'for_verification';
+      let assignedRiderId = request.resource.data.get('riderId', '');
+      let cancelsOrder = resource.data.status in [
+          'pending',
+          'confirmed',
+          'rider_assigned',
+          'out_for_delivery'
+        ]
+        && nextStatus == 'cancelled'
+        && changed.hasOnly(['status', 'statusTimes', 'cancelReason'])
+        && request.resource.data.get('cancelReason', '') is string
+        && request.resource.data.cancelReason.matches('.*\\S.*')
+        && request.resource.data.cancelReason.size() > 0
+        && request.resource.data.cancelReason.size() <= 500;
+      let confirmsOrder = resource.data.status == 'pending'
+        && nextStatus == 'confirmed'
+        && !paymentUnverified
+        && changed.hasOnly(['status', 'statusTimes']);
+      let assignsRider = resource.data.status == 'confirmed'
+        && nextStatus == 'rider_assigned'
+        && !paymentUnverified
+        && changed.hasOnly(['status', 'statusTimes', 'riderId', 'riderName'])
+        && assignedRiderId is string
+        && assignedRiderId.size() > 0
+        && get(userPath(assignedRiderId)).data.get('role', '') == 'rider'
+        && get(userPath(assignedRiderId)).data.get('stationId', '') == stationId;
+      let startsDelivery = resource.data.status == 'rider_assigned'
+        && nextStatus == 'out_for_delivery'
+        && !paymentUnverified
+        && changed.hasOnly(['status', 'statusTimes']);
+      let completesDelivery = resource.data.status == 'out_for_delivery'
+        && nextStatus == 'delivered'
+        && !paymentUnverified
+        && (
+          changed.hasOnly(['status', 'statusTimes'])
+          || (resource.data.get('paymentKind', '') == 'on_delivery'
+              && changed.hasOnly([
+                'status',
+                'statusTimes',
+                'paymentStatus',
+                'paidAt'
+              ])
+              && request.resource.data.get('paymentStatus', '') == 'paid')
+        );
+      let verifiesOnlinePayment = resource.data.get('paymentKind', '') == 'online'
+        && resource.data.get('paymentStatus', '') == 'for_verification'
+        && request.resource.data.get('paymentStatus', '') == 'paid'
+        && request.resource.data.get('paidAt', null) == request.time
+        && changed.hasOnly(['paymentStatus', 'paidAt']);
+      return isStationOwner(stationId)
+        && (cancelsOrder
+            || confirmsOrder
+            || assignsRider
+            || startsDelivery
+            || completesDelivery
+            || verifiesOnlinePayment);
+    }
+
+    function validRiderOrderUpdate(stationId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let nextStatus = request.resource.data.get('status', '');
+      let startsDelivery = resource.data.status == 'rider_assigned'
+        && nextStatus == 'out_for_delivery'
+        && changed.hasOnly(['status', 'statusTimes']);
+      let completesWithoutCollection = resource.data.status == 'out_for_delivery'
+        && nextStatus == 'delivered'
+        && resource.data.get('paymentStatus', '') != 'for_verification'
+        && changed.hasOnly(['status', 'statusTimes']);
+      let completesWithCollection = resource.data.status == 'out_for_delivery'
+        && nextStatus == 'delivered'
+        && resource.data.get('paymentKind', '') == 'on_delivery'
+        && resource.data.get('paymentStatus', '') == 'unpaid'
+        && request.resource.data.get('paymentStatus', '') == 'paid'
+        && request.resource.data.get('paidAt', null) == request.time
+        && changed.hasOnly([
+          'status',
+          'statusTimes',
+          'paymentStatus',
+          'paidAt'
+        ]);
+      return isRiderOf(stationId)
+        && resource.data.get('riderId', '') == request.auth.uid
+        && (startsDelivery
+            || completesWithoutCollection
+            || completesWithCollection);
+    }
+
+    match /users/{uid} {
+      allow read: if (isSignedIn() && request.auth.uid == uid) || isAdmin();
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'name',
+          'email',
+          'role',
+          'stationId',
+          'phone',
+          'address',
+          'landmark',
+          'createdAt',
+          'riderInviteCode'
+        ])
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('email', '') is string
+        && (
+          (request.resource.data.get('role', '') == 'customer'
+            && request.resource.data.get('stationId', '') is string
+            && stationIsActive(request.resource.data.stationId))
+          ||
+          (request.resource.data.get('role', '') == 'owner'
+            && request.resource.data.get('stationId', '') is string
+            && getAfter(stationPath(request.resource.data.stationId)).data.ownerId == uid
+            && getAfter(stationPath(request.resource.data.stationId)).data.status == 'pending')
+          ||
+          (request.resource.data.get('role', '') == 'rider'
+            && request.resource.data.get('stationId', '') is string
+            && stationIsActive(request.resource.data.stationId)
+            && riderInviteMatches(uid, request.resource.data))
+        );
+
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'phone', 'address', 'landmark']);
+      allow delete: if false;
+    }
+
+    match /stations/{stationId} {
+      allow read: if true;
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'name',
+          'address',
+          'contact',
+          'logoUrl',
+          'ownerId',
+          'stationCode',
+          'status',
+          'deliveryFee',
+          'createdAt'
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.get('logoUrl', '') is string
+        && request.resource.data.get('logoUrl', '').size() <= 2048
+        && request.resource.data.deliveryFee is number
+        && request.resource.data.deliveryFee >= 0
+        && getAfter(userPath(request.auth.uid)).data.get('role', '') == 'owner'
+        && getAfter(userPath(request.auth.uid)).data.get('stationId', '') == stationId;
+
+      allow update: if isAdmin()
+        || (isStationOwner(stationId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'address', 'contact', 'deliveryFee', 'logoUrl'])
+          && request.resource.data.get('logoUrl', '') is string
+          && request.resource.data.get('logoUrl', '').size() <= 2048
+          && request.resource.data.get('deliveryFee', 0) is number
+          && request.resource.data.get('deliveryFee', 0) >= 0);
+      allow delete: if isAdmin();
+
+      match /products/{productId} {
+        allow read: if isSignedIn();
+        allow write: if isStationOwner(stationId);
+      }
+
+      match /customers/{customerId} {
+        allow read: if isStationOwner(stationId)
+          || (isSignedIn() && request.auth.uid == customerId);
+        allow create: if isSignedIn()
+          && request.auth.uid == customerId
+          && getAfter(userPath(request.auth.uid)).data.get('role', '') == 'customer'
+          && getAfter(userPath(request.auth.uid)).data.get('stationId', '') == stationId;
+        allow update: if isSignedIn()
+          && request.auth.uid == customerId
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'phone', 'address', 'landmark']);
+        allow delete: if false;
+      }
+
+      match /paymentMethods/{methodId} {
+        allow read: if isSignedIn();
+        allow write: if isStationOwner(stationId);
+      }
+
+      match /orders/{orderId} {
+        allow read: if isSignedIn()
+          && (resource.data.get('customerId', '') == request.auth.uid
+              || (isRiderOf(stationId)
+                  && resource.data.get('riderId', '') == request.auth.uid)
+              || isStationOwner(stationId)
+              || isAdmin());
+
+        allow create: if isCustomerOf(stationId)
+          && stationIsActive(stationId)
+          && validNewOrder(stationId, request.resource.data)
+          && getAfter(counterPath(stationId, 'orders'))
+               .data.get('lastOrderId', '') == orderId;
+
+        allow update: if validOwnerOrderUpdate(stationId)
+          || validRiderOrderUpdate(stationId);
+        allow delete: if false;
+
+        match /feedback/{customerId} {
+          allow read: if isSignedIn()
+            && (
+              (request.auth.uid == customerId
+                && get(orderPath(stationId, orderId)).data
+                     .get('customerId', '') == customerId)
+              || isStationOwner(stationId)
+              || isAdmin()
+            );
+
+          allow create: if isSignedIn()
+            && request.auth.uid == customerId
+            && isCustomerOf(stationId)
+            && get(orderPath(stationId, orderId)).data
+                 .get('customerId', '') == customerId
+            && get(orderPath(stationId, orderId)).data
+                 .get('status', '') == 'delivered'
+            && request.resource.data.keys().hasAll([
+              'rating',
+              'comment',
+              'createdAt'
+            ])
+            && request.resource.data.keys().hasOnly([
+              'rating',
+              'comment',
+              'createdAt'
+            ])
+            && request.resource.data.rating is int
+            && request.resource.data.rating >= 1
+            && request.resource.data.rating <= 5
+            && request.resource.data.comment is string
+            && request.resource.data.comment.size() <= 1000
+            && request.resource.data.createdAt == request.time;
+
+          allow update, delete: if false;
+        }
+      }
+
+      match /counters/{counterId} {
+        allow read: if isSignedIn();
+
+        allow create: if isAdmin()
+          || (counterId == 'orders'
+              && isCustomerOf(stationId)
+              && request.resource.data.get('count', 0) == 1
+              && orderCounterIsPaired(stationId, request.resource.data))
+          || (counterId == 'riders'
+              && riderCounterCreateIsPaired(stationId, request.resource.data));
+
+        allow update: if isAdmin()
+          || (counterId == 'orders'
+              && isCustomerOf(stationId)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['count', 'lastOrderId'])
+              && request.resource.data.get('count', 0) == resource.data.get('count', 0) + 1
+              && orderCounterIsPaired(stationId, request.resource.data))
+          || (counterId == 'riders'
+              && riderCounterUpdateIsPaired(stationId, request.resource.data));
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /{path=**}/orders/{orderId} {
+      allow read: if isAdmin()
+        || (isSignedIn()
+            && resource.data.get('customerId', '') == request.auth.uid);
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /plans/{planId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /paymentMethods/{methodId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /subscriptionRequests/{requestId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.get('ownerId', '') == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.get('ownerId', '') == request.auth.uid
+        && request.resource.data.get('status', '') == 'pending'
+        && getAfter(stationPath(request.resource.data.stationId)).data.ownerId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /riderCodes/{code} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin() || isStationOwner(resource.data.stationId);
+
+      allow create: if isStationOwner(request.resource.data.stationId)
+        && stationIsActive(request.resource.data.stationId)
+        && request.resource.data.keys().hasOnly([
+          'stationId',
+          'used',
+          'usedBy',
+          'riderName',
+          'createdAt'
+        ])
+        && request.resource.data.get('used', true) == false
+        && request.resource.data.get('usedBy', '') == ''
+        && request.resource.data.get('riderName', '') == ''
+        && request.resource.data.get('createdAt', null) == request.time
+        && getAfter(counterPath(request.resource.data.stationId, 'riders'))
+             .data.get('lastCode', '') == code;
+
+      allow update: if isSignedIn()
+        && stationIsActive(resource.data.stationId)
+        && resource.data.get('used', false) == false
+        && request.resource.data.get('used', false) == true
+        && request.resource.data.get('usedBy', '') == request.auth.uid
+        && request.resource.data.get('riderName', '') is string
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['used', 'usedBy', 'riderName'])
+        && getAfter(userPath(request.auth.uid)).data.get('role', '') == 'rider'
+        && getAfter(userPath(request.auth.uid)).data.get('stationId', '') == resource.data.stationId
+        && getAfter(userPath(request.auth.uid)).data.get('riderInviteCode', '') == code
+        && getAfter(counterPath(resource.data.stationId, 'riders'))
+             .data.get('lastCode', '') == code;
+
+      allow delete: if isStationOwner(resource.data.stationId)
+        && resource.data.get('used', false) == false
+        && getAfter(counterPath(resource.data.stationId, 'riders'))
+             .data.get('lastCode', '') == code;
+    }
+  }
+}
