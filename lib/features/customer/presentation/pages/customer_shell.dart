@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/constants.dart';
+import '../../../../core/notification_bell.dart';
 import '../../../../model/app_user.dart';
 import '../../../../model/order.dart' as backend_order;
 import '../../../../model/product.dart' as backend_product;
@@ -15,6 +16,7 @@ import '../../domain/customer_models.dart';
 import 'customer_cart_screen.dart';
 import 'customer_history_screen.dart';
 import 'customer_home_screen.dart';
+import 'customer_notifications_screen.dart';
 import 'customer_orders_screen.dart';
 import 'customer_profile_screen.dart';
 import 'order_tracking_screen.dart';
@@ -30,9 +32,27 @@ class CustomerShell extends StatefulWidget {
 
 class _CustomerShellState extends State<CustomerShell> {
   int _selectedIndex = 0;
+  static const _cartSlot = 2; // middle of the bottom bar
+  List<backend_order.AppOrder> _backendOrders = const [];
   AppUser? _currentUser;
   final Map<WaterProduct, int> _cart = {};
   List<backend_station.Station> _knownStations = const [];
+
+  // The streams are created once. Creating them inside build() restarts
+  // them on every tab tap or cart change, which flashes the loading screen.
+  String _streamsKey = '';
+  late Stream<backend_station.Station?> _stationStream;
+  late Stream<List<backend_product.Product>> _productStream;
+  late Stream<List<backend_order.AppOrder>> _orderStream;
+
+  void _ensureStreams(String stationId, String uid) {
+    final key = '$stationId/$uid';
+    if (_streamsKey == key) return;
+    _streamsKey = key;
+    _stationStream = StationService().watchStation(stationId);
+    _productStream = ProductService().watchProducts(stationId);
+    _orderStream = OrderService().watchCustomerOrders(stationId, uid);
+  }
 
   int get _cartCount => _cart.values.fold(0, (total, count) => total + count);
 
@@ -64,6 +84,55 @@ class _CustomerShellState extends State<CustomerShell> {
     _showCartMessage(
       '${product.capacity} added to your cart',
       action: SnackBarAction(label: 'View cart', onPressed: _openCart),
+    );
+  }
+
+  // The newest delivered order, used by "Order again".
+  backend_order.AppOrder? get _lastDelivered {
+    backend_order.AppOrder? last;
+    for (final order in _backendOrders) {
+      if (order.status != OrderStatus.delivered) continue;
+      final date = order.createdAt;
+      if (last == null ||
+          (date != null && (last.createdAt?.isBefore(date) ?? true))) {
+        last = order;
+      }
+    }
+    return last;
+  }
+
+  // Puts the last order's items in the cart at today's prices.
+  void _orderAgain(List<WaterProduct> products) {
+    final last = _lastDelivered;
+    if (last == null) return;
+    final items = <WaterProduct, int>{};
+    var missing = false;
+    for (final item in last.items) {
+      final matches = products.where((product) => product.id == item.productId);
+      if (matches.isEmpty) {
+        missing = true;
+      } else {
+        items[matches.first] = item.qty;
+      }
+    }
+    if (items.isEmpty) {
+      _showCartMessage('Those products are no longer available.');
+      return;
+    }
+    setState(() => _cart.addAll(items));
+    _openCart();
+    if (missing) _showCartMessage('Some products are no longer available.');
+  }
+
+  void _openNotifications(List<CustomerOrder> orders, Set<String> unread) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerNotificationsScreen(
+          orders: orders,
+          unread: unread,
+          onTrackOrder: _openOrderTracking,
+        ),
+      ),
     );
   }
 
@@ -135,8 +204,9 @@ class _CustomerShellState extends State<CustomerShell> {
       return _dataUnavailable('Your account is not linked to a water station.');
     }
 
+    _ensureStreams(stationId, user.uid);
     return StreamBuilder<backend_station.Station?>(
-      stream: StationService().watchStation(stationId),
+      stream: _stationStream,
       builder: (context, stationSnapshot) {
         if (stationSnapshot.hasError) {
           return _dataUnavailable('Could not load your station.');
@@ -164,7 +234,7 @@ class _CustomerShellState extends State<CustomerShell> {
             : {registeredStation.id: registeredStation.name};
 
         return StreamBuilder<List<backend_product.Product>>(
-          stream: ProductService().watchProducts(stationId),
+          stream: _productStream,
           builder: (context, productSnapshot) {
             if (productSnapshot.hasError) {
               return _dataUnavailable('Could not load station products.');
@@ -191,7 +261,7 @@ class _CustomerShellState extends State<CustomerShell> {
                 : <WaterProduct>[];
 
             return StreamBuilder<List<backend_order.AppOrder>>(
-              stream: OrderService().watchCustomerOrders(stationId, user.uid),
+              stream: _orderStream,
               builder: (context, orderSnapshot) {
                 if (orderSnapshot.hasError) {
                   if (kDebugMode) {
@@ -205,7 +275,8 @@ class _CustomerShellState extends State<CustomerShell> {
                   return const _CustomerLoadingScreen();
                 }
 
-                final orders = (orderSnapshot.data ?? const [])
+                _backendOrders = orderSnapshot.data ?? const [];
+                final orders = _backendOrders
                     .map(
                       (order) => CustomerOrder.fromBackend(
                         order,
@@ -230,18 +301,21 @@ class _CustomerShellState extends State<CustomerShell> {
     List<CustomerOrder> orders,
   ) {
     final activeOrders = orders.where((order) => !order.isHistory).toList();
-    final activeOrder = activeOrders.isEmpty ? null : activeOrders.first;
     final pages = [
       CustomerHomeScreen(
-        cartCount: _cartCount,
-        onOpenCart: _openCart,
         onAddProduct: _addProduct,
-        stations: stations,
+        notificationBell: NotificationBell(
+          userId: _currentUser!.uid,
+          keys: orders.take(20).map((o) => '${o.id}:${o.status}').toList(),
+          onOpen: (unread) => _openNotifications(orders, unread),
+        ),
+        onOrderAgain: _lastDelivered == null
+            ? null
+            : () => _orderAgain(products),
+        station: stations.isEmpty ? null : stations.first,
         products: products,
-        activeOrder: activeOrder,
         customerName: _currentUser?.name.split(' ').first,
         deliveryAddress: _currentUser?.address,
-        isStationBound: _currentUser?.stationId?.isNotEmpty ?? false,
       ),
       CustomerOrdersScreen(
         orders: orders,
@@ -259,29 +333,57 @@ class _CustomerShellState extends State<CustomerShell> {
 
     return Scaffold(
       body: IndexedStack(index: _selectedIndex, children: pages),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Cart',
+        onPressed: _openCart,
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        shape: const CircleBorder(),
+        child: Badge(
+          isLabelVisible: _cartCount > 0,
+          label: Text('$_cartCount'),
+          child: const Icon(LucideIcons.shoppingBag),
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        // Pages skip the middle slot, which belongs to the cart button.
+        selectedIndex: _selectedIndex < _cartSlot
+            ? _selectedIndex
+            : _selectedIndex + 1,
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          if (index == _cartSlot) {
+            _openCart();
+            return;
+          }
+          setState(() {
+            _selectedIndex = index < _cartSlot ? index : index - 1;
+          });
         },
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(LucideIcons.house),
-            selectedIcon: Icon(LucideIcons.house),
             label: 'Home',
           ),
           NavigationDestination(
-            icon: Icon(LucideIcons.receiptText),
-            selectedIcon: Icon(LucideIcons.receiptText),
+            // A dot while an order is in progress.
+            icon: Badge(
+              isLabelVisible: activeOrders.isNotEmpty,
+              smallSize: 9,
+              child: const Icon(LucideIcons.receiptText),
+            ),
             label: 'Orders',
           ),
-          NavigationDestination(
+          const NavigationDestination(
+            icon: SizedBox(height: 24),
+            label: 'Cart',
+          ),
+          const NavigationDestination(
             icon: Icon(LucideIcons.history),
             label: 'History',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(LucideIcons.userRound),
-            selectedIcon: Icon(LucideIcons.userRound),
             label: 'Profile',
           ),
         ],

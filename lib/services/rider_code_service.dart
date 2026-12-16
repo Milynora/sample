@@ -252,7 +252,9 @@ class RiderCodeService extends BaseService {
         throw _InvalidInvite();
       }
 
-      final baseline = await _readCounts(stationId);
+      // A new rider may not list invite codes (only the owner can), so the
+      // counts come from the station's rider counter, read below.
+      const baseline = _RiderCounts(joined: 0, pending: 0);
       final stationRef = _db.collection('stations').doc(stationId);
       final counterRef = _counter(stationId);
       final userRef = _db.collection('users').doc(userId);

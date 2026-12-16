@@ -30,7 +30,7 @@ class CustomerProfileScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 26),
           children: [
-            const CustomerHeader(title: 'My profile'),
+            const CustomerHeader(title: 'My profile', horizontalPadding: 0),
             CustomerCard(
               child: Row(
                 children: [
@@ -84,23 +84,18 @@ class CustomerProfileScreen extends StatelessWidget {
               ].join(' · '),
               onTap: () => _editAddress(context),
             ),
-            CustomerProfileAction(
-              icon: LucideIcons.creditCard,
-              title: 'Payment options',
-              subtitle: 'Choose a station’s options at checkout',
-              onTap: () => _showPaymentOptionsInfo(context),
-            ),
-            CustomerProfileAction(
-              icon: LucideIcons.bell,
-              title: 'Notifications',
-              subtitle: 'Push notifications are not configured',
-              onTap: () => _showNotificationStatus(context),
-            ),
+            if (user?.stationId?.isNotEmpty == true)
+              CustomerProfileAction(
+                icon: LucideIcons.store,
+                title: 'Contact station',
+                subtitle: 'Orders, delivery, and payments',
+                onTap: () => showStationContactDialog(context, user!.stationId!),
+              ),
             StreamBuilder<PlatformSettings>(
               stream: PlatformSettingsService().watchSettings(),
               builder: (context, snapshot) => CustomerProfileAction(
                 icon: LucideIcons.circleHelp,
-                title: 'Help & support',
+                title: 'H2Go support',
                 subtitle:
                     (snapshot.data ?? const PlatformSettings()).supportPhone,
                 onTap: () => showSupportContactDialog(context),
@@ -258,34 +253,6 @@ class CustomerProfileScreen extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('This account action is unavailable right now.'),
-      ),
-    );
-  }
-
-  void _showNotificationStatus(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Push notifications are not configured yet. Order status is available in order tracking.',
-        ),
-      ),
-    );
-  }
-
-  void _showPaymentOptionsInfo(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Payment options'),
-        content: const Text(
-          'Payment methods are configured by each water station. Choose from that station’s active options during checkout.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }

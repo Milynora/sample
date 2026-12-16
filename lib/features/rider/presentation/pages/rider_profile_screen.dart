@@ -14,10 +14,20 @@ class RiderProfileScreen extends StatefulWidget {
     super.key,
     this.user,
     this.completedDeliveries = 0,
+    this.cashOnHand = 0,
+    this.ratingLabel = '—',
+    this.onOpenHistory,
+    this.onOpenCash,
+    this.onOpenRatings,
   });
 
   final AppUser? user;
   final int completedDeliveries;
+  final double cashOnHand;
+  final String ratingLabel;
+  final VoidCallback? onOpenHistory;
+  final VoidCallback? onOpenCash;
+  final VoidCallback? onOpenRatings;
 
   @override
   State<RiderProfileScreen> createState() => _RiderProfileScreenState();
@@ -34,6 +44,7 @@ class _RiderProfileScreenState extends State<RiderProfileScreen> {
             const RiderPageHeader(
               title: 'Rider profile',
               subtitle: 'Your delivery account',
+              horizontalPadding: 0,
             ),
             CustomerCard(
               child: Row(
@@ -67,53 +78,36 @@ class _RiderProfileScreenState extends State<RiderProfileScreen> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Edit rider profile',
-                    onPressed: null,
-                    icon: const Icon(LucideIcons.pencil),
-                  ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            const CustomerCard(
-              child: Text(
-                'Delivery availability is managed by your station account.',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'This month',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
                   child: _RiderProfileMetric(
                     value: '${widget.completedDeliveries}',
-                    label: 'Deliveries',
-                    icon: LucideIcons.bike,
+                    label: 'Completed',
+                    icon: LucideIcons.circleCheck,
+                    onTap: widget.onOpenHistory,
                   ),
                 ),
-                SizedBox(width: 10),
+                const SizedBox(width: 10),
                 Expanded(
                   child: _RiderProfileMetric(
-                    value: '—',
+                    value: widget.ratingLabel,
                     label: 'Rating',
                     icon: LucideIcons.star,
+                    onTap: widget.onOpenRatings,
                   ),
                 ),
-                SizedBox(width: 10),
+                const SizedBox(width: 10),
                 Expanded(
                   child: _RiderProfileMetric(
-                    value: '—',
-                    label: 'Earnings',
-                    icon: LucideIcons.coins,
+                    value: formatPeso(widget.cashOnHand),
+                    label: 'Cash on hand',
+                    icon: LucideIcons.wallet,
+                    onTap: widget.onOpenCash,
                   ),
                 ),
               ],
@@ -122,16 +116,6 @@ class _RiderProfileScreenState extends State<RiderProfileScreen> {
             const Text(
               'Account',
               style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            _RiderProfileAction(
-              icon: LucideIcons.badge,
-              title: 'Personal information',
-              onTap: null,
-            ),
-            _RiderProfileAction(
-              icon: LucideIcons.bike,
-              title: 'Vehicle details',
-              onTap: null,
             ),
             _RiderProfileAction(
               icon: LucideIcons.circleHelp,
@@ -173,15 +157,18 @@ class _RiderProfileMetric extends StatelessWidget {
     required this.value,
     required this.label,
     required this.icon,
+    this.onTap,
   });
 
   final String value;
   final String label;
   final IconData icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return CustomerCard(
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
       child: Column(
         children: [

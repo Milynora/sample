@@ -313,9 +313,15 @@ class OrderTrackingScreen extends StatelessWidget {
                   ],
                   const SizedBox(height: 14),
                   OutlinedButton.icon(
-                    onPressed: () => showSupportContactDialog(context),
+                    onPressed: () => order.stationId.isEmpty
+                        ? showSupportContactDialog(context)
+                        : showStationContactDialog(context, order.stationId),
                     icon: const Icon(LucideIcons.headset),
-                    label: const Text('Contact support'),
+                    label: Text(
+                      order.stationId.isEmpty
+                          ? 'Contact support'
+                          : 'Contact station',
+                    ),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
                       foregroundColor: AppColors.primary,

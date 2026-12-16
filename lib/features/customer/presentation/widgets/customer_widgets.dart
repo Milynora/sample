@@ -12,6 +12,7 @@ String formatPeso(double amount) => '₱${amount.toStringAsFixed(0)}';
 class CustomerHeader extends StatelessWidget {
   const CustomerHeader({
     super.key,
+    this.horizontalPadding = 20,
     required this.title,
     this.subtitle,
     this.onBack,
@@ -19,6 +20,7 @@ class CustomerHeader extends StatelessWidget {
     this.logoUrl,
   });
 
+  final double horizontalPadding;
   final String title;
   final String? subtitle;
   final VoidCallback? onBack;
@@ -28,7 +30,7 @@ class CustomerHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 10, horizontalPadding, 14),
       child: Row(
         children: [
           if (onBack != null) ...[

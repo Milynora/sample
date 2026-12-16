@@ -9,7 +9,7 @@ import '../widgets/customer_widgets.dart';
 import 'checkout_price_row.dart';
 import 'customer_checkout_screen.dart';
 
-class CartScreen extends StatelessWidget {
+class CartScreen extends StatefulWidget {
   const CartScreen({
     super.key,
     required this.cart,
@@ -25,11 +25,35 @@ class CartScreen extends StatelessWidget {
   final AppUser? user;
   final backend_station.Station? station;
 
-  double get _deliveryFee => station?.deliveryFee ?? 30;
+  @override
+  State<CartScreen> createState() => _CartScreenState();
+}
+
+class _CartScreenState extends State<CartScreen> {
+  // This screen keeps its own copy, so + / - / delete show right away.
+  late final Map<WaterProduct, int> cart = Map.of(widget.cart);
+
+  double get _deliveryFee => widget.station?.deliveryFee ?? 30;
   double get _subtotal => cart.entries.fold(
     0,
     (total, entry) => total + entry.key.price * entry.value,
   );
+
+  void _change(WaterProduct product, int quantity) {
+    setState(() {
+      if (quantity <= 0) {
+        cart.remove(product);
+      } else {
+        cart[product] = quantity;
+      }
+    });
+    widget.onQuantityChanged(product, quantity);
+  }
+
+  void _orderPlaced(CustomerOrder order) {
+    if (mounted) setState(cart.clear);
+    widget.onOrderPlaced(order);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +110,7 @@ class CartScreen extends StatelessWidget {
                                           children: [
                                             _SmallQuantityButton(
                                               icon: LucideIcons.minus,
-                                              onTap: () => onQuantityChanged(
+                                              onTap: () => _change(
                                                 entry.key,
                                                 entry.value - 1,
                                               ),
@@ -103,7 +127,7 @@ class CartScreen extends StatelessWidget {
                                             ),
                                             _SmallQuantityButton(
                                               icon: LucideIcons.plus,
-                                              onTap: () => onQuantityChanged(
+                                              onTap: () => _change(
                                                 entry.key,
                                                 entry.value + 1,
                                               ),
@@ -115,8 +139,7 @@ class CartScreen extends StatelessWidget {
                                   ),
                                   IconButton(
                                     tooltip: 'Remove ${entry.key.capacity}',
-                                    onPressed: () =>
-                                        onQuantityChanged(entry.key, 0),
+                                    onPressed: () => _change(entry.key, 0),
                                     icon: const Icon(
                                       LucideIcons.trash2,
                                       color: AppColors.error,
@@ -159,9 +182,9 @@ class CartScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       builder: (_) => CheckoutScreen(
                         cart: cart,
-                        onOrderPlaced: onOrderPlaced,
-                        user: user,
-                        station: station,
+                        onOrderPlaced: _orderPlaced,
+                        user: widget.user,
+                        station: widget.station,
                       ),
                     ),
                   ),
@@ -232,7 +255,7 @@ class _EmptyCart extends StatelessWidget {
             ),
             const SizedBox(height: 7),
             const Text(
-              'Add a refill from a nearby station and it’ll show up here.',
+              'Add a refill from your station and it’ll show up here.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary, height: 1.45),
             ),

@@ -32,6 +32,20 @@ class StationService extends BaseService {
     }
   }
 
+  // Logo of the station owned by this user ('' if none), updates by itself
+  Stream<String> watchOwnerLogo(String ownerId) {
+    return _db
+        .collection('stations')
+        .where('ownerId', isEqualTo: ownerId)
+        .limit(1)
+        .snapshots()
+        .map(
+          (snap) => snap.docs.isEmpty
+              ? ''
+              : (snap.docs.first.data()['logoUrl'] ?? '') as String,
+        );
+  }
+
   // Admin: every station, A to Z
   Stream<List<Station>> watchAllStations() {
     return _db.collection('stations').snapshots().map((snap) {

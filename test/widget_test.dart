@@ -154,25 +154,15 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: CustomerHomeScreen(
-          cartCount: 0,
-          onOpenCart: () {},
           onAddProduct: (_, _) {},
-          stations: const [registeredStation],
-          products: const [],
-          isStationBound: true,
+          station: registeredStation,
         ),
       ),
     );
 
-    expect(find.text('Your station'), findsOneWidget);
-    expect(find.text('Explore stations'), findsNothing);
-    await tester.ensureVisible(find.text('View'));
-    await tester.tap(find.text('View'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Your account is linked to this station'), findsOneWidget);
     expect(find.text('Registered Water Station'), findsOneWidget);
-    expect(find.text('AquaFresh Refill Hub'), findsNothing);
+    expect(find.text('View all'), findsOneWidget);
+    expect(find.text('Explore stations'), findsNothing);
   });
 
   testWidgets('app opens directly to login', (tester) async {

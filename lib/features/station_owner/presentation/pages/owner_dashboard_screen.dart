@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/constants.dart';
+import '../../../../model/customer.dart';
+import '../../../../services/customer_service.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_components.dart';
 import '../../../customer/presentation/widgets/customer_widgets.dart';
 import '../../domain/owner_models.dart';
+import 'owner_customers_screen.dart';
 import 'owner_order_details_screen.dart';
 import 'owner_reports_screen.dart';
 import '../widgets/owner_widgets.dart';
@@ -17,6 +20,8 @@ class OwnerDashboardScreen extends StatelessWidget {
     required this.onOrderUpdated,
     required this.onPaymentVerified,
     required this.onOpenOrders,
+    this.onOpenProducts,
+    this.stationId = '',
     this.stationName = 'Station',
     this.ownerName = 'there',
     this.productCount = 0,
@@ -27,6 +32,8 @@ class OwnerDashboardScreen extends StatelessWidget {
   final Future<bool> Function(OwnerOrder) onOrderUpdated;
   final Future<bool> Function(OwnerOrder) onPaymentVerified;
   final VoidCallback onOpenOrders;
+  final VoidCallback? onOpenProducts;
+  final String stationId;
   final String stationName;
   final String ownerName;
   final int productCount;
@@ -93,18 +100,15 @@ class OwnerDashboardScreen extends StatelessWidget {
                     value: '${orders.length}',
                     label: 'Orders',
                     color: AppColors.primary,
+                    onTap: onOpenOrders,
                   ),
-                  _OwnerMetric(
-                    icon: LucideIcons.usersRound,
-                    value: '${orders.map((order) => order.customer).toSet().length}',
-                    label: 'Customers',
-                    color: AppColors.aqua,
-                  ),
+                  _CustomersMetric(stationId: stationId),
                   _OwnerMetric(
                     icon: LucideIcons.package,
                     value: '$productCount',
                     label: 'Products',
                     color: AppColors.warning,
+                    onTap: onOpenProducts,
                   ),
                 ],
               ),
@@ -323,8 +327,10 @@ class _OwnerMetric extends StatelessWidget {
     required this.value,
     required this.label,
     required this.color,
+    this.onTap,
   });
 
+  final VoidCallback? onTap;
   final IconData icon;
   final String value;
   final String label;
@@ -337,6 +343,50 @@ class _OwnerMetric extends StatelessWidget {
       value: value,
       label: label,
       color: color,
+      onTap: onTap,
+    );
+  }
+}
+
+// Counts the station's registered customers and opens their list.
+class _CustomersMetric extends StatefulWidget {
+  const _CustomersMetric({required this.stationId});
+
+  final String stationId;
+
+  @override
+  State<_CustomersMetric> createState() => _CustomersMetricState();
+}
+
+class _CustomersMetricState extends State<_CustomersMetric> {
+  Stream<List<Customer>>? _customers;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.stationId.isNotEmpty) {
+      _customers = CustomerService().watchStationCustomers(widget.stationId);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Customer>>(
+      stream: _customers,
+      builder: (context, snapshot) => _OwnerMetric(
+        icon: LucideIcons.usersRound,
+        value: snapshot.hasData ? '${snapshot.data!.length}' : '–',
+        label: 'Customers',
+        color: AppColors.aqua,
+        onTap: widget.stationId.isEmpty
+            ? null
+            : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      OwnerCustomersScreen(stationId: widget.stationId),
+                ),
+              ),
+      ),
     );
   }
 }

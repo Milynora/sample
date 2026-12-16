@@ -278,6 +278,8 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
         onOrderUpdated: _updateOrder,
         onPaymentVerified: _markPaymentReceived,
         onOpenOrders: () => setState(() => _selectedIndex = 1),
+        onOpenProducts: () => setState(() => _selectedIndex = 2),
+        stationId: station?.id ?? '',
         stationName: stationName,
         ownerName: ownerName,
         productCount: products.length,

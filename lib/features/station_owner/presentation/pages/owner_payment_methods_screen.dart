@@ -79,13 +79,6 @@ class _OwnerPaymentMethodsScreenState extends State<OwnerPaymentMethodsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
       children: [
-        const CustomerCard(
-          child: Text(
-            'These options are shown to customers during checkout. They are separate from the payment methods used for your H2Go subscription.',
-            style: TextStyle(color: AppColors.textSecondary, height: 1.45),
-          ),
-        ),
-        const SizedBox(height: 18),
         if (methods.isEmpty)
           const CustomerCard(
             child: Text(

@@ -34,6 +34,9 @@ class RiderDelivery {
   final String paymentStatus;
   final backend_order.AppOrder? source;
 
+  // Cash collected from the customer that still has to be handed to the owner.
+  bool get cashToTurnIn => source?.cashWithRider ?? false;
+
   RiderDelivery copyWith({String? status, String? paymentStatus}) =>
       RiderDelivery(
     number: number,

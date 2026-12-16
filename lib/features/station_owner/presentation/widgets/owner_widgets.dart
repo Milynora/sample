@@ -1,6 +1,9 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../services/station_service.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_components.dart';
 
@@ -33,7 +36,7 @@ class OwnerPageHeader extends StatelessWidget {
               icon: const Icon(LucideIcons.arrowLeft),
             )
           else
-            const AppIconBadge(icon: LucideIcons.store, color: AppColors.sky),
+            const _StationLogoBadge(),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -65,6 +68,52 @@ class OwnerPageHeader extends StatelessWidget {
           ?trailing,
         ],
       ),
+    );
+  }
+}
+
+// Shows the station's logo, or the store icon until one is uploaded.
+class _StationLogoBadge extends StatefulWidget {
+  const _StationLogoBadge();
+
+  @override
+  State<_StationLogoBadge> createState() => _StationLogoBadgeState();
+}
+
+class _StationLogoBadgeState extends State<_StationLogoBadge> {
+  static const _icon = AppIconBadge(
+    icon: LucideIcons.store,
+    color: AppColors.sky,
+  );
+
+  Stream<String>? _logo;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Firebase.apps.isEmpty) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) _logo = StationService().watchOwnerLogo(uid);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<String>(
+      stream: _logo,
+      builder: (context, snapshot) {
+        final url = snapshot.data ?? '';
+        if (url.isEmpty) return _icon;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.network(
+            url,
+            width: 42,
+            height: 42,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _icon,
+          ),
+        );
+      },
     );
   }
 }

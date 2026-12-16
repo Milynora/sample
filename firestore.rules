@@ -310,13 +310,20 @@ service cloud.firestore {
         && request.resource.data.get('paymentStatus', '') == 'paid'
         && request.resource.data.get('paidAt', null) == request.time
         && changed.hasOnly(['paymentStatus', 'paidAt']);
+      let marksCashReceived = resource.data.get('status', '') == 'delivered'
+        && resource.data.get('paymentKind', '') == 'on_delivery'
+        && resource.data.get('paymentStatus', '') == 'paid'
+        && !('remittedAt' in resource.data)
+        && request.resource.data.get('remittedAt', null) == request.time
+        && changed.hasOnly(['remittedAt']);
       return isStationOwner(stationId)
         && (cancelsOrder
             || confirmsOrder
             || assignsRider
             || startsDelivery
             || completesDelivery
-            || verifiesOnlinePayment);
+            || verifiesOnlinePayment
+            || marksCashReceived);
     }
 
     function validRiderOrderUpdate(stationId) {
@@ -472,6 +479,9 @@ service cloud.firestore {
                 && get(orderPath(stationId, orderId)).data
                      .get('customerId', '') == customerId)
               || isStationOwner(stationId)
+              || (isRiderOf(stationId)
+                  && get(orderPath(stationId, orderId)).data
+                       .get('riderId', '') == request.auth.uid)
               || isAdmin()
             );
 

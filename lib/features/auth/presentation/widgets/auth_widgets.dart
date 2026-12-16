@@ -1,10 +1,10 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../model/platform_settings.dart';
 import '../../../../services/platform_settings_service.dart';
 import '../../../../theme/app_colors.dart';
-import '../../../../theme/app_components.dart';
 import '../../../../theme/app_components.dart';
 import '../../domain/app_role.dart';
 
@@ -20,7 +20,10 @@ class H2GoLogo extends StatelessWidget {
     final foreground = light ? Colors.white : AppColors.darkBlue;
 
     return StreamBuilder<PlatformSettings>(
-      stream: PlatformSettingsService().watchSettings(),
+      // Without Firebase (widget tests), the default name and logo are used.
+      stream: Firebase.apps.isEmpty
+          ? null
+          : PlatformSettingsService().watchSettings(),
       builder: (context, snapshot) {
         final settings = snapshot.data ?? const PlatformSettings();
         return Row(
@@ -76,19 +79,6 @@ class AuthPage extends StatelessWidget {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned(
-            top: -110,
-            right: -100,
-            child: _SoftCircle(size: 270, color: AppColors.lightBlue),
-          ),
-          Positioned(
-            bottom: -155,
-            left: -120,
-            child: _SoftCircle(
-              size: 290,
-              color: AppColors.primary.withValues(alpha: 0.06),
-            ),
-          ),
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -260,7 +250,19 @@ class AuthTextField extends StatelessWidget {
         labelText: label,
         hintText: hint,
         prefixIcon: Icon(icon, size: 20, color: AppColors.textSecondary),
-        suffixIcon: suffix,
+        // no white box or border behind the field icons (QR, eye)
+        suffixIcon: suffix == null
+            ? null
+            : IconButtonTheme(
+                data: IconButtonThemeData(
+                  style: IconButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    backgroundColor: Colors.transparent,
+                    side: BorderSide.none,
+                  ),
+                ),
+                child: suffix!,
+              ),
       ),
     );
   }
@@ -289,20 +291,3 @@ class BackNavButton extends StatelessWidget {
   }
 }
 
-class _SoftCircle extends StatelessWidget {
-  const _SoftCircle({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      ),
-    );
-  }
-}

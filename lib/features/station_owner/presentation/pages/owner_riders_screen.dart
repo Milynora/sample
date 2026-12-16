@@ -4,8 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/constants.dart';
+import '../../../../model/order.dart' as backend_order;
 import '../../../../model/rider_code.dart';
 import '../../../../model/station.dart' as backend_station;
+import '../../../../services/order_service.dart';
 import '../../../../services/rider_code_service.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../customer/presentation/widgets/customer_widgets.dart';
@@ -22,6 +24,7 @@ class OwnerRidersScreen extends StatefulWidget {
 
 class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
   late final RiderCodeService _service = RiderCodeService();
+  late final OrderService _orderService = OrderService();
 
   bool get _isLive =>
       Firebase.apps.isNotEmpty && (widget.station?.id.isNotEmpty ?? false);
@@ -58,7 +61,15 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
                         if (!snapshot.hasData) {
                           return _message('Loading riders…', loading: true);
                         }
-                        return _buildContent(snapshot.data!);
+                        return StreamBuilder<List<backend_order.AppOrder>>(
+                          stream: _orderService.watchStationOrders(
+                            widget.station!.id,
+                          ),
+                          builder: (context, orderSnapshot) => _buildContent(
+                            snapshot.data!,
+                            orderSnapshot.data ?? const [],
+                          ),
+                        );
                       },
                     )
             ),
@@ -68,7 +79,10 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
     );
   }
 
-  Widget _buildContent(List<RiderCode> codes) {
+  Widget _buildContent(
+    List<RiderCode> codes,
+    List<backend_order.AppOrder> orders,
+  ) {
     final joinedRiders = codes.where((code) => code.used).length;
     final pendingInvites = codes.where((code) => !code.used).length;
     final riderLimit = widget.station?.riderLimit ?? 0;
@@ -138,7 +152,16 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
                 )
               else
                 for (final code in codes) ...[
-                  _codeCard(code),
+                  _codeCard(
+                    code,
+                    orders
+                        .where(
+                          (order) =>
+                              order.riderId == code.usedBy &&
+                              order.cashWithRider,
+                        )
+                        .toList(),
+                  ),
                   const SizedBox(height: 10),
                 ],
             ],
@@ -159,7 +182,8 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
     );
   }
 
-  Widget _codeCard(RiderCode code) {
+  Widget _codeCard(RiderCode code, List<backend_order.AppOrder> cashOrders) {
+    final cash = cashOrders.fold<double>(0, (sum, order) => sum + order.total);
     return CustomerCard(
       child: Row(
         children: [
@@ -183,7 +207,9 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  code.used ? 'Joined rider' : 'Pending invite',
+                  code.used
+                      ? 'Joined rider · Cash on hand ${formatPeso(cash)}'
+                      : 'Pending invite',
                   style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
@@ -192,6 +218,11 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
               ],
             ),
           ),
+          if (code.used && cashOrders.isNotEmpty)
+            TextButton(
+              onPressed: () => _receiveCash(code, cashOrders, cash),
+              child: const Text('Mark received'),
+            ),
           if (!code.used) ...[
             IconButton(
               tooltip: 'Copy invite code',
@@ -235,6 +266,42 @@ class _OwnerRidersScreenState extends State<OwnerRidersScreen> {
       return;
     }
     _showMessage('Invite created. Copy it from the list to share with a rider.');
+  }
+
+  // The owner confirms the rider handed over the cash collected on delivery.
+  Future<void> _receiveCash(
+    RiderCode code,
+    List<backend_order.AppOrder> orders,
+    double amount,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mark cash as received?'),
+        content: Text(
+          'Confirm that ${code.riderName} handed you ${formatPeso(amount)} '
+          'for ${orders.length} ${orders.length == 1 ? 'order' : 'orders'}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Mark received'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final done = await _orderService.markCashReceived(orders);
+    if (!mounted) return;
+    _showMessage(
+      done
+          ? 'Cash marked as received.'
+          : _orderService.errorMessage ?? 'Unable to update the cash.',
+    );
   }
 
   Future<void> _copyCode(String code) async {

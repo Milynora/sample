@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/support_contact.dart';
 import '../../../../model/app_user.dart';
 import '../../../../model/station.dart' as backend_station;
 import '../../../../services/auth_service.dart';
@@ -113,7 +114,7 @@ class OwnerStationProfileScreen extends StatelessWidget {
             _OwnerMenuTile(
               icon: LucideIcons.settings,
               title: 'Station settings',
-              subtitle: 'Availability and delivery preferences',
+              subtitle: 'Station QR code, plan status',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => OwnerStationSettingsScreen(station: station),
@@ -168,6 +169,12 @@ class OwnerStationProfileScreen extends StatelessWidget {
                   builder: (_) => OwnerReportsScreen(orders: orders),
                 ),
               ),
+            ),
+            _OwnerMenuTile(
+              icon: LucideIcons.circleHelp,
+              title: 'H2Go support',
+              subtitle: 'Subscription and app problems',
+              onTap: () => showSupportContactDialog(context),
             ),
             const SizedBox(height: 18),
             OutlinedButton.icon(

@@ -55,6 +55,7 @@ class AppOrder {
   final String cancelReason;
   final String status;
   final DateTime? createdAt;
+  final DateTime? remittedAt; // when the owner received the rider's cash
   final Map<String, DateTime> statusTimes; // when each step happened
 
   const AppOrder({
@@ -80,8 +81,16 @@ class AppOrder {
     this.cancelReason = '',
     this.status = OrderStatus.pending,
     this.createdAt,
+    this.remittedAt,
     this.statusTimes = const {},
   });
+
+  // Cash the rider collected on delivery and has not handed over yet.
+  bool get cashWithRider =>
+      status == OrderStatus.delivered &&
+      paymentKind == PaymentKind.onDelivery &&
+      paymentStatus == PaymentStatus.paid &&
+      remittedAt == null;
 
   // short readable number, e.g. #H2G-4F9A2C
   String get number {
@@ -130,6 +139,9 @@ class AppOrder {
       cancelReason: (map['cancelReason'] ?? '') as String,
       status: (map['status'] ?? OrderStatus.pending) as String,
       createdAt: created is Timestamp ? created.toDate() : null,
+      remittedAt: map['remittedAt'] is Timestamp
+          ? (map['remittedAt'] as Timestamp).toDate()
+          : null,
       statusTimes: times,
     );
   }

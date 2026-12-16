@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../model/order.dart';
 import 'base_service.dart';
 
 class OrderFeedback {
@@ -29,6 +30,21 @@ class OrderFeedback {
   }
 }
 
+// One customer rating, as shown to the rider who made the delivery.
+class RiderReview {
+  const RiderReview({
+    required this.orderNumber,
+    required this.rating,
+    required this.comment,
+    required this.createdAt,
+  });
+
+  final String orderNumber;
+  final int rating;
+  final String comment;
+  final DateTime? createdAt;
+}
+
 class OrderFeedbackService extends BaseService {
   OrderFeedbackService({
     FirebaseFirestore? firestore,
@@ -38,6 +54,42 @@ class OrderFeedbackService extends BaseService {
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
+
+  // Ratings left on a rider's own delivered orders (newest 30 orders).
+  Future<List<RiderReview>> loadForRider(List<AppOrder> orders) async {
+    final recent = [...orders]
+      ..sort(
+        (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
+          a.createdAt ?? DateTime(2000),
+        ),
+      );
+    final results = await Future.wait(
+      recent.take(30).map((order) async {
+        try {
+          final snapshot = await _db
+              .collection('stations')
+              .doc(order.stationId)
+              .collection('orders')
+              .doc(order.id)
+              .collection('feedback')
+              .doc(order.customerId)
+              .get();
+          final data = snapshot.data();
+          if (data == null) return null;
+          final feedback = OrderFeedback.fromMap(data);
+          return RiderReview(
+            orderNumber: order.number,
+            rating: feedback.rating,
+            comment: feedback.comment,
+            createdAt: feedback.createdAt,
+          );
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+    return results.whereType<RiderReview>().toList();
+  }
 
   Stream<OrderFeedback?> watchForStationOwner({
     required String stationId,

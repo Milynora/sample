@@ -7,12 +7,14 @@ import '../../../../theme/app_components.dart';
 class RiderPageHeader extends StatelessWidget {
   const RiderPageHeader({
     super.key,
+    this.horizontalPadding = 20,
     required this.title,
     this.subtitle,
     this.onBack,
     this.trailing,
   });
 
+  final double horizontalPadding;
   final String title;
   final String? subtitle;
   final VoidCallback? onBack;
@@ -21,7 +23,7 @@ class RiderPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 10, horizontalPadding, 14),
       child: Row(
         children: [
           if (onBack != null)

@@ -1,4 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -10,6 +11,7 @@ import '../../domain/app_role.dart';
 import '../widgets/auth_widgets.dart';
 import 'auth_gate.dart';
 import 'station_code_scanner_screen.dart';
+import 'terms_screen.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key, required this.role});
@@ -34,6 +36,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final _stationContactController = TextEditingController();
   final _deliveryFeeController = TextEditingController(text: '0');
   final _riderInviteCodeController = TextEditingController();
+  late final _termsLink = TapGestureRecognizer()..onTap = _openTerms;
   bool _acceptedTerms = false;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
@@ -47,6 +50,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   @override
   void dispose() {
+    _termsLink.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
@@ -184,8 +188,21 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
               onChanged: (value) {
                 setState(() => _acceptedTerms = value ?? false);
               },
-              title: Text(
-                'I agree to the Terms of Service and Privacy Policy',
+              title: Text.rich(
+                TextSpan(
+                  text: 'I agree to the ',
+                  children: [
+                    TextSpan(
+                      text: 'Terms and Conditions',
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        decoration: TextDecoration.underline,
+                      ),
+                      recognizer: _termsLink,
+                    ),
+                  ],
+                ),
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: AppColors.textSecondary, height: 1.4),
               ),
@@ -314,6 +331,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     final fee = double.tryParse(value?.trim() ?? '');
     if (fee == null || fee < 0) return 'Enter a valid delivery fee';
     return null;
+  }
+
+  void _openTerms() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const TermsScreen()));
   }
 
   Future<void> _scanStationCode() async {

@@ -80,6 +80,13 @@ class OnboardingService extends BaseService {
         setError('station-inactive', 'This station is not accepting orders yet.');
         return false;
       }
+      if (station.isExpired) {
+        setError(
+          'station-expired',
+          'This station’s plan has expired. Please contact the station.',
+        );
+        return false;
+      }
       final batch = _db.batch();
       batch.set(_db.collection('users').doc(user.uid),
           _userData(

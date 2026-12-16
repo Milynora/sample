@@ -12,6 +12,7 @@ import '../../../../theme/app_components.dart';
 import '../widgets/admin_widgets.dart';
 import 'admin_catalog_screen.dart';
 import 'admin_platform_settings_dialog.dart';
+import 'admin_terms_screen.dart';
 
 class AdminSettingsScreen extends StatefulWidget {
   const AdminSettingsScreen({super.key, this.user});
@@ -139,6 +140,18 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     onTap: widget.user == null
                         ? null
                         : () => _openCatalog(context),
+                  ),
+                  _AdminSettingsTile(
+                    icon: LucideIcons.fileText,
+                    title: 'Terms and Conditions',
+                    subtitle: 'Write what users agree to when they register',
+                    onTap: widget.user == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminTermsScreen(),
+                            ),
+                          ),
                   ),
                   const SizedBox(height: 24),
                   const AdminSectionTitle(title: 'Notifications'),

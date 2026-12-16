@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_colors.dart';
 import '../services/platform_settings_service.dart';
+import '../services/station_service.dart';
 
 const h2goSupportPhone = '09512581974';
 
@@ -15,6 +16,34 @@ Future<void> showSupportContactDialog(BuildContext context) async {
     title: '${settings.name} support',
     phoneNumber: settings.supportPhone,
     email: settings.supportEmail,
+  );
+}
+
+// The customer's own station, using the contact number in its profile.
+Future<void> showStationContactDialog(
+  BuildContext context,
+  String stationId,
+) async {
+  var name = '';
+  var phone = '';
+  try {
+    final station = await StationService().watchStation(stationId).first;
+    name = station?.name ?? '';
+    phone = station?.contact.trim() ?? '';
+  } catch (error) {
+    debugPrint('showStationContactDialog error: $error');
+  }
+  if (!context.mounted) return;
+  if (phone.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Station contact is not available.')),
+    );
+    return;
+  }
+  await showPhoneContactDialog(
+    context,
+    title: name.isEmpty ? 'Your station' : name,
+    phoneNumber: phone,
   );
 }
 

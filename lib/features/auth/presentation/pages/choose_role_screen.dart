@@ -29,7 +29,7 @@ class ChooseRoleScreen extends StatelessWidget {
             builder: (context, constraints) {
               final cardWidth = (constraints.maxWidth - 12) / 2;
               return Wrap(
-                alignment: WrapAlignment.center,
+                alignment: WrapAlignment.start,
                 spacing: 12,
                 runSpacing: 12,
                 children: [

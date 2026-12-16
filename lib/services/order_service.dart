@@ -118,6 +118,17 @@ class OrderService extends BaseService {
     });
   }
 
+  // Owner received the cash a rider collected on delivery
+  Future<bool> markCashReceived(List<AppOrder> orders) {
+    return runGuarded(() async {
+      final batch = _db.batch();
+      for (final order in orders) {
+        batch.update(_doc(order), {'remittedAt': FieldValue.serverTimestamp()});
+      }
+      await batch.commit();
+    });
+  }
+
   // Owner checked the receipt of an online payment
   Future<bool> markPaid(AppOrder o) {
     return runGuarded(() async {
