@@ -30,6 +30,15 @@ class _RiderShellState extends State<RiderShell> {
   int _selectedIndex = 0;
   late final OrderService _orderService = OrderService();
   late final StationService _stationService = StationService();
+
+  // Created once, so a tab tap does not restart the Firestore listeners.
+  late final _stationStream = _stationService.watchStation(
+    widget.user!.stationId!,
+  );
+  late final _orderStream = _orderService.watchRiderOrders(
+    widget.user!.stationId!,
+    widget.user!.uid,
+  );
   late final OrderFeedbackService _feedbackService = OrderFeedbackService();
   Future<List<RiderReview>> _reviews = Future.value(const []);
   String _reviewsKey = '';
@@ -111,9 +120,8 @@ class _RiderShellState extends State<RiderShell> {
     if (!_hasLiveAccount) {
       return _messageScreen('Sign in with a linked rider account.');
     }
-    final stationId = widget.user!.stationId!;
     return StreamBuilder<backend_station.Station?>(
-      stream: _stationService.watchStation(stationId),
+      stream: _stationStream,
       builder: (context, stationSnapshot) {
         if (stationSnapshot.hasError) {
           return _messageScreen(
@@ -130,7 +138,7 @@ class _RiderShellState extends State<RiderShell> {
           );
         }
         return StreamBuilder<List<backend_order.AppOrder>>(
-          stream: _orderService.watchRiderOrders(stationId, widget.user!.uid),
+          stream: _orderStream,
           builder: (context, orderSnapshot) {
             if (orderSnapshot.hasError) {
               return _messageScreen(

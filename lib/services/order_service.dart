@@ -181,6 +181,7 @@ class OrderService extends BaseService {
     required PaymentMethod method,
     required String referenceNo,
     required String receiptUrl,
+    bool pickup = false,
   }) async {
     clearError();
     try {
@@ -204,6 +205,7 @@ class OrderService extends BaseService {
         0,
         (runningTotal, item) => runningTotal + item.lineTotal,
       );
+      final deliveryFee = pickup ? 0.0 : station.deliveryFee;
       final stationRef = _db.collection('stations').doc(station.id);
       final counterRef = stationRef.collection('counters').doc('orders');
       final orderRef = stationRef.collection('orders').doc();
@@ -236,8 +238,9 @@ class OrderService extends BaseService {
               )
               .toList(),
           'subtotal': subtotal,
-          'deliveryFee': station.deliveryFee,
-          'total': subtotal + station.deliveryFee,
+          'deliveryFee': deliveryFee,
+          'total': subtotal + deliveryFee,
+          'fulfillment': pickup ? 'pickup' : 'delivery',
           'paymentName': method.name,
           'paymentKind': method.kind,
           'paymentStatus': method.kind == PaymentKind.online

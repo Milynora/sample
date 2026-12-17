@@ -15,7 +15,14 @@ import 'customer_profile_edit_dialog.dart';
 import 'customer_profile_widgets.dart';
 
 class CustomerProfileScreen extends StatelessWidget {
-  const CustomerProfileScreen({super.key, this.user, this.onProfileUpdated});
+  const CustomerProfileScreen({
+    super.key,
+    this.user,
+    this.onProfileUpdated,
+    this.logoUrl = '',
+  });
+
+  final String logoUrl;
 
   final AppUser? user;
   final ValueChanged<AppUser>? onProfileUpdated;
@@ -30,7 +37,11 @@ class CustomerProfileScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 26),
           children: [
-            const CustomerHeader(title: 'My profile', horizontalPadding: 0),
+            CustomerHeader(
+              title: 'My profile',
+              horizontalPadding: 0,
+              logoUrl: logoUrl,
+            ),
             CustomerCard(
               child: Row(
                 children: [

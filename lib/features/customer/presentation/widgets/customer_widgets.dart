@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../../core/app_network_image.dart';
 
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_components.dart';
@@ -47,12 +48,11 @@ class CustomerHeader extends StatelessWidget {
           if (logoUrl?.isNotEmpty == true) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(13),
-              child: Image.network(
-                logoUrl!,
+              child: AppNetworkImage(
+                url: logoUrl!,
                 width: 40,
                 height: 40,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const AppIconBadge(
+                fallback: const AppIconBadge(
                   icon: LucideIcons.store,
                   size: 40,
                   iconSize: 20,
@@ -132,10 +132,10 @@ class ProductIllustration extends StatelessWidget {
           height: size,
           padding: const EdgeInsets.all(6),
           color: AppColors.lightBlue,
-          child: Image.network(
-            product.imageUrl,
+          child: AppNetworkImage(
+            url: product.imageUrl,
             fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => _placeholder(),
+            fallback: _placeholder(),
           ),
         ),
       );
@@ -229,11 +229,11 @@ class ProductCard extends StatelessWidget {
               Center(child: ProductIllustration(product: product, size: 88)),
               const SizedBox(height: 11),
               Text(
-                product.capacity,
+                product.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.textSecondary),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 3),
               Row(
@@ -282,7 +282,7 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = status.toLowerCase();
-    final color = normalized.contains('deliver')
+    final color = normalized.contains('deliver') || normalized.contains('picked')
         ? AppColors.success
         : normalized.contains('cancel')
         ? AppColors.error

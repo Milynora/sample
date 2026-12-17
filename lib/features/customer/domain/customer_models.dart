@@ -28,6 +28,9 @@ class WaterProduct {
   final String imageUrl;
   final bool isAvailable;
 
+  // The size or category, shown under the name when it adds something.
+  String get detail => capacity == name ? '' : capacity;
+
   factory WaterProduct.fromBackend(
     backend_product.Product product, {
     required String stationId,
@@ -75,8 +78,10 @@ class CustomerOrder {
     this.stationId = '',
     this.stationName = '',
     this.cancelReason = '',
+    this.isPickup = false,
   });
 
+  final bool isPickup;
   final String number;
   final String createdAt;
   final double total;
@@ -95,10 +100,10 @@ class CustomerOrder {
   }) {
     final status = switch (order.status) {
       OrderStatus.pending => 'Pending',
-      OrderStatus.confirmed => 'Confirmed',
+      OrderStatus.confirmed => order.isPickup ? 'Ready for pickup' : 'Confirmed',
       OrderStatus.riderAssigned => 'Rider assigned',
       OrderStatus.outForDelivery => 'Out for delivery',
-      OrderStatus.delivered => 'Delivered',
+      OrderStatus.delivered => order.isPickup ? 'Picked up' : 'Delivered',
       OrderStatus.cancelled => 'Cancelled',
       _ => order.status,
     };
@@ -114,6 +119,7 @@ class CustomerOrder {
       total: order.total,
       status: status,
       cancelReason: order.cancelReason,
+      isPickup: order.isPickup,
       address: order.address,
       itemSummary: order.items
           .map((item) => '${item.qty} × ${item.name}')

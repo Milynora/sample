@@ -226,7 +226,8 @@ service cloud.firestore {
           'note',
           'status',
           'createdAt',
-          'statusTimes'
+          'statusTimes',
+          'fulfillment'
         ])
         && order.stationId == stationId
         && order.customerId == request.auth.uid
@@ -240,7 +241,11 @@ service cloud.firestore {
         && order.subtotal is number
         && order.subtotal >= 0
         && order.deliveryFee is number
-        && order.deliveryFee == stationOf(stationId).data.get('deliveryFee', 0)
+        && order.get('fulfillment', 'delivery') in ['delivery', 'pickup']
+        && ((order.get('fulfillment', 'delivery') == 'delivery'
+              && order.deliveryFee == stationOf(stationId).data.get('deliveryFee', 0))
+            || (order.get('fulfillment', 'delivery') == 'pickup'
+              && order.deliveryFee == 0))
         && order.total is number
         && order.total == order.subtotal + order.deliveryFee
         && order.paymentName is string
@@ -280,6 +285,7 @@ service cloud.firestore {
         && !paymentUnverified
         && changed.hasOnly(['status', 'statusTimes']);
       let assignsRider = resource.data.status == 'confirmed'
+        && resource.data.get('fulfillment', 'delivery') == 'delivery'
         && nextStatus == 'rider_assigned'
         && !paymentUnverified
         && changed.hasOnly(['status', 'statusTimes', 'riderId', 'riderName'])
@@ -287,29 +293,28 @@ service cloud.firestore {
         && assignedRiderId.size() > 0
         && get(userPath(assignedRiderId)).data.get('role', '') == 'rider'
         && get(userPath(assignedRiderId)).data.get('stationId', '') == stationId;
-      let startsDelivery = resource.data.status == 'rider_assigned'
-        && nextStatus == 'out_for_delivery'
-        && !paymentUnverified
-        && changed.hasOnly(['status', 'statusTimes']);
-      let completesDelivery = resource.data.status == 'out_for_delivery'
-        && nextStatus == 'delivered'
-        && !paymentUnverified
-        && (
-          changed.hasOnly(['status', 'statusTimes'])
-          || (resource.data.get('paymentKind', '') == 'on_delivery'
-              && changed.hasOnly([
-                'status',
-                'statusTimes',
-                'paymentStatus',
-                'paidAt'
-              ])
-              && request.resource.data.get('paymentStatus', '') == 'paid')
-        );
       let verifiesOnlinePayment = resource.data.get('paymentKind', '') == 'online'
         && resource.data.get('paymentStatus', '') == 'for_verification'
         && request.resource.data.get('paymentStatus', '') == 'paid'
         && request.resource.data.get('paidAt', null) == request.time
         && changed.hasOnly(['paymentStatus', 'paidAt']);
+      // Store pickup: the owner hands over the order and collects any cash.
+      let completesPickup = resource.data.get('fulfillment', 'delivery') == 'pickup'
+        && resource.data.status == 'confirmed'
+        && nextStatus == 'delivered'
+        && !paymentUnverified
+        && (
+          changed.hasOnly(['status', 'statusTimes'])
+          || (resource.data.get('paymentKind', '') == 'on_delivery'
+              && request.resource.data.get('paymentStatus', '') == 'paid'
+              && request.resource.data.get('paidAt', null) == request.time
+              && changed.hasOnly([
+                'status',
+                'statusTimes',
+                'paymentStatus',
+                'paidAt'
+              ]))
+        );
       let marksCashReceived = resource.data.get('status', '') == 'delivered'
         && resource.data.get('paymentKind', '') == 'on_delivery'
         && resource.data.get('paymentStatus', '') == 'paid'
@@ -320,9 +325,8 @@ service cloud.firestore {
         && (cancelsOrder
             || confirmsOrder
             || assignsRider
-            || startsDelivery
-            || completesDelivery
             || verifiesOnlinePayment
+            || completesPickup
             || marksCashReceived);
     }
 

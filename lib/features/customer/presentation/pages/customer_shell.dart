@@ -82,7 +82,7 @@ class _CustomerShellState extends State<CustomerShell> {
       );
     });
     _showCartMessage(
-      '${product.capacity} added to your cart',
+      '${product.name} added to your cart',
       action: SnackBarAction(label: 'View cart', onPressed: _openCart),
     );
   }
@@ -301,6 +301,7 @@ class _CustomerShellState extends State<CustomerShell> {
     List<CustomerOrder> orders,
   ) {
     final activeOrders = orders.where((order) => !order.isHistory).toList();
+    final logoUrl = stations.isEmpty ? '' : stations.first.logoUrl;
     final pages = [
       CustomerHomeScreen(
         onAddProduct: _addProduct,
@@ -318,14 +319,17 @@ class _CustomerShellState extends State<CustomerShell> {
         deliveryAddress: _currentUser?.address,
       ),
       CustomerOrdersScreen(
+        logoUrl: logoUrl,
         orders: orders,
         onTrackOrder: (order) => _openOrderTracking(order),
       ),
       CustomerHistoryScreen(
+        logoUrl: logoUrl,
         orders: orders,
         onTrackOrder: (order) => _openOrderTracking(order),
       ),
       CustomerProfileScreen(
+        logoUrl: logoUrl,
         user: _currentUser,
         onProfileUpdated: (user) => setState(() => _currentUser = user),
       ),

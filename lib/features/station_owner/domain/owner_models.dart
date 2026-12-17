@@ -103,7 +103,9 @@ class OwnerOrder {
       status: status,
       statusValue: order.status,
       time: time,
-      address: order.address,
+      address: order.isPickup
+          ? 'Store pickup — the customer collects it at your station'
+          : order.address,
       paymentName: order.paymentName,
       paymentStatus: order.paymentStatus,
       referenceNo: order.referenceNo,

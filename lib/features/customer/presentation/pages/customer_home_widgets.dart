@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../../core/app_network_image.dart';
 
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_components.dart';
@@ -40,12 +41,11 @@ class CustomerStoreBanner extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 child: station.logoUrl.isEmpty
                     ? fallback
-                    : Image.network(
-                        station.logoUrl,
+                    : AppNetworkImage(
+                        url: station.logoUrl,
                         width: 52,
                         height: 52,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => fallback,
+                        fallback: fallback,
                       ),
               ),
               const SizedBox(width: 12),

@@ -34,6 +34,17 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
   late final ProductService _productService = ProductService();
   late final StationService _stationService = StationService();
 
+  // Created once, so a tab tap does not restart the Firestore listeners.
+  late final _stationStream = _stationService.watchStation(
+    widget.user!.stationId!,
+  );
+  late final _orderStream = _orderService.watchStationOrders(
+    widget.user!.stationId!,
+  );
+  late final _productStream = _productService.watchProducts(
+    widget.user!.stationId!,
+  );
+
   bool get _hasLiveAccount =>
       Firebase.apps.isNotEmpty &&
       (widget.user?.stationId?.isNotEmpty ?? false);
@@ -48,10 +59,12 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
           updated.riderId,
           updated.riderName,
         ),
-        OrderStatus.outForDelivery => await _orderService.startDelivery(source),
+        // Only store-pickup orders end here; riders complete deliveries.
         OrderStatus.delivered => await _orderService.completeDelivery(
           source,
-          collectedCash: false,
+          collectedCash:
+              source.paymentKind == PaymentKind.onDelivery &&
+              source.paymentStatus != PaymentStatus.paid,
         ),
         OrderStatus.cancelled =>
           await _orderService.cancel(source, updated.cancelReason),
@@ -115,6 +128,24 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
     return false;
   }
 
+  Future<bool> _deleteProduct(WaterProduct product) async {
+    if (!_hasLiveAccount || product.id.isEmpty) return false;
+    final success = await _productService.deleteProduct(
+      widget.user!.stationId!,
+      product.id,
+    );
+    if (!success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _productService.errorMessage ?? 'Unable to delete this product.',
+          ),
+        ),
+      );
+    }
+    return success;
+  }
+
   Future<bool> _setProductAvailability(
     WaterProduct product,
     bool isAvailable,
@@ -153,9 +184,8 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
       return _messageScreen('Sign in with a linked station owner account.');
     }
 
-    final stationId = widget.user!.stationId!;
     return StreamBuilder<backend_station.Station?>(
-      stream: _stationService.watchStation(stationId),
+      stream: _stationStream,
       builder: (context, stationSnapshot) {
         if (stationSnapshot.hasError) {
           return _messageScreen(
@@ -172,7 +202,7 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
           );
         }
         return StreamBuilder<List<backend_order.AppOrder>>(
-          stream: _orderService.watchStationOrders(stationId),
+          stream: _orderStream,
           builder: (context, orderSnapshot) {
             if (orderSnapshot.hasError) {
               return _messageScreen(
@@ -183,7 +213,7 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
               return _messageScreen('Loading station orders…');
             }
             return StreamBuilder<List<backend_product.Product>>(
-              stream: _productService.watchProducts(stationId),
+              stream: _productStream,
               builder: (context, productSnapshot) {
                 if (productSnapshot.hasError) {
                   return _messageScreen(
@@ -294,6 +324,7 @@ class _StationOwnerShellState extends State<StationOwnerShell> {
         products: products,
         onProductSaved: _saveProduct,
         onProductAvailabilityChanged: _setProductAvailability,
+        onProductDeleted: _deleteProduct,
       ),
       OwnerStationProfileScreen(
         user: widget.user,

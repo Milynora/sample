@@ -38,7 +38,7 @@ class StorefrontScreen extends StatelessWidget {
             'Products are unavailable right now. Please try again later.',
           );
         }
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (!snapshot.hasData) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
@@ -166,16 +166,20 @@ class StorefrontScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                product.capacity,
+                                product.name,
                                 style: Theme.of(context).textTheme.titleSmall
                                     ?.copyWith(fontWeight: FontWeight.w700),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                product.name,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: AppColors.textSecondary),
-                              ),
+                              if (product.detail.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  product.detail,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                ),
+                              ],
                               const SizedBox(height: 7),
                               Text(
                                 formatPeso(product.price),
@@ -189,7 +193,7 @@ class StorefrontScreen extends StatelessWidget {
                           ),
                         ),
                         IconButton.filled(
-                          tooltip: 'Add ${product.capacity} to cart',
+                          tooltip: 'Add ${product.name} to cart',
                           onPressed: () => onAddProduct(product, 1),
                           icon: const Icon(LucideIcons.plus),
                         ),

@@ -99,7 +99,9 @@ class OrderTrackingScreen extends StatelessWidget {
   }
 
   Widget _buildTrackingScreen(BuildContext context, CustomerOrder order) {
-    final isDelivered = order.status.toLowerCase() == 'delivered';
+    final isDelivered =
+        order.status.toLowerCase() == 'delivered' ||
+        order.status.toLowerCase() == 'picked up';
     final isOutForDelivery =
         order.status.toLowerCase().contains('route') ||
         order.status.toLowerCase().contains('delivery');
@@ -136,7 +138,7 @@ class OrderTrackingScreen extends StatelessWidget {
                           right: 2,
                           bottom: -28,
                           child: Icon(
-                            LucideIcons.bike,
+                            order.isPickup ? LucideIcons.store : LucideIcons.bike,
                             color: Colors.white.withValues(alpha: 0.22),
                             size: 132,
                           ),
@@ -185,7 +187,7 @@ class OrderTrackingScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                'Delivery progress',
+                                order.isPickup ? 'Pickup progress' : 'Delivery progress',
                                 style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(fontWeight: FontWeight.w700),
                               ),
@@ -200,6 +202,24 @@ class OrderTrackingScreen extends StatelessWidget {
                           isComplete: isConfirmed,
                           isLast: false,
                         ),
+                        if (order.isPickup) ...[
+                          _TimelineStep(
+                            title: 'Ready for pickup',
+                            detail: isConfirmed
+                                ? 'Pick it up at ${order.address}'
+                                : 'Waiting for confirmation',
+                            isComplete: isConfirmed,
+                            isLast: false,
+                          ),
+                          _TimelineStep(
+                            title: 'Picked up',
+                            detail: isDelivered
+                                ? 'You collected your order'
+                                : 'Waiting for you to pick it up',
+                            isComplete: isDelivered,
+                            isLast: true,
+                          ),
+                        ] else ...[
                         _TimelineStep(
                           title: 'Order confirmed',
                           detail: isConfirmed
@@ -226,6 +246,7 @@ class OrderTrackingScreen extends StatelessWidget {
                           isComplete: isDelivered,
                           isLast: true,
                         ),
+                        ],
                       ],
                     ),
                   ),
@@ -305,7 +326,7 @@ class OrderTrackingScreen extends StatelessWidget {
                     OutlinedButton.icon(
                       onPressed: () => _openFeedback(context, order),
                       icon: const Icon(LucideIcons.star),
-                      label: const Text('Rate this delivery'),
+                      label: Text(order.isPickup ? 'Rate this order' : 'Rate this delivery'),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(50),
                       ),

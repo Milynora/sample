@@ -49,6 +49,7 @@ class AppOrder {
   final String referenceNo;
   final String receiptUrl;
   final String note;
+  final String fulfillment; // 'delivery' or 'pickup'
   final String riderId; // empty until the owner assigns a rider
   final String riderName;
   final String paymentStatus;
@@ -75,6 +76,7 @@ class AppOrder {
     this.referenceNo = '',
     this.receiptUrl = '',
     this.note = '',
+    this.fulfillment = 'delivery',
     this.riderId = '',
     this.riderName = '',
     this.paymentStatus = PaymentStatus.unpaid,
@@ -84,6 +86,8 @@ class AppOrder {
     this.remittedAt,
     this.statusTimes = const {},
   });
+
+  bool get isPickup => fulfillment == 'pickup';
 
   // Cash the rider collected on delivery and has not handed over yet.
   bool get cashWithRider =>
@@ -128,6 +132,7 @@ class AppOrder {
       referenceNo: (map['referenceNo'] ?? '') as String,
       receiptUrl: (map['receiptUrl'] ?? '') as String,
       note: (map['note'] ?? '') as String,
+      fulfillment: (map['fulfillment'] ?? 'delivery') as String,
       riderId: (map['riderId'] ?? '') as String,
       riderName: (map['riderName'] ?? '') as String,
       paymentStatus:

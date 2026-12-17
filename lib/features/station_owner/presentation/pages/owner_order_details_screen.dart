@@ -56,9 +56,7 @@ class _OwnerOrderDetailsScreenState extends State<OwnerOrderDetailsScreen> {
   Widget build(BuildContext context) {
     final nextStatus = switch (_order.status) {
       'Pending' => 'Confirmed',
-      'Confirmed' => 'Rider assigned',
-      'Rider assigned' => 'Out for delivery',
-      'Out for delivery' => 'Delivered',
+      'Confirmed' => _order.source?.isPickup == true ? 'Delivered' : 'Rider assigned',
       _ => null,
     };
     final canCancel =
@@ -228,8 +226,18 @@ class _OwnerOrderDetailsScreenState extends State<OwnerOrderDetailsScreen> {
                           nextStatus == 'Rider assigned'
                               ? 'Assign a rider'
                               : nextStatus == 'Delivered'
-                              ? 'Mark delivered'
+                              ? 'Mark picked up'
                               : 'Mark as $nextStatus',
+                        ),
+                      ),
+                    if (_order.status == 'Rider assigned' ||
+                        _order.status == 'Out for delivery')
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          'Your rider marks this order out for delivery and delivered.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.textSecondary),
                         ),
                       ),
                     if (canCancel)
@@ -253,9 +261,7 @@ class _OwnerOrderDetailsScreenState extends State<OwnerOrderDetailsScreen> {
   Future<void> _advanceOrder() async {
     final nextStatus = switch (_order.status) {
       'Pending' => 'Confirmed',
-      'Confirmed' => 'Rider assigned',
-      'Rider assigned' => 'Out for delivery',
-      'Out for delivery' => 'Delivered',
+      'Confirmed' => _order.source?.isPickup == true ? 'Delivered' : 'Rider assigned',
       _ => null,
     };
     if (nextStatus == null) return;

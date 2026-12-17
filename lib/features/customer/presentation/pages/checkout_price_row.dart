@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 import '../../../../theme/app_colors.dart';
@@ -29,11 +31,14 @@ class CheckoutPriceRow extends StatelessWidget {
       children: [
         Expanded(child: Text(label, style: style)),
         const SizedBox(width: 12),
-        Flexible(
+        SizedBox(
+          width: 96,
           child: Text(
             value ?? formatPeso(amount ?? 0),
-            textAlign: TextAlign.end,
-            style: style,
+            textAlign: TextAlign.right,
+            style: style?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],

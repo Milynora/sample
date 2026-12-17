@@ -89,7 +89,7 @@ class _CartScreenState extends State<CartScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          entry.key.capacity,
+                                          entry.key.name,
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodyMedium
@@ -138,7 +138,7 @@ class _CartScreenState extends State<CartScreen> {
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: 'Remove ${entry.key.capacity}',
+                                    tooltip: 'Remove ${entry.key.name}',
                                     onPressed: () => _change(entry.key, 0),
                                     icon: const Icon(
                                       LucideIcons.trash2,

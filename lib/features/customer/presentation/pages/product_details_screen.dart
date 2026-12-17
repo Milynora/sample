@@ -42,15 +42,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    product.capacity,
+                    product.name,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    product.name,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.textSecondary),
-                  ),
+                  if (product.detail.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      product.detail,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: AppColors.textSecondary),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   Text(
                     formatPeso(product.price),

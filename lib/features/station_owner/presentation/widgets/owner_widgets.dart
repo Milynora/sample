@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/app_network_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../services/station_service.dart';
@@ -105,12 +106,11 @@ class _StationLogoBadgeState extends State<_StationLogoBadge> {
         if (url.isEmpty) return _icon;
         return ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: Image.network(
-            url,
+          child: AppNetworkImage(
+            url: url,
             width: 42,
             height: 42,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => _icon,
+            fallback: _icon,
           ),
         );
       },

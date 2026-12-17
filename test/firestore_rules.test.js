@@ -8,7 +8,9 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
+  getDoc,
   getDocs,
   serverTimestamp,
   setDoc,
@@ -288,4 +290,224 @@ test('rider cannot mark online payment as collected cash', async () => {
 test('rider cannot read another station rider invite list', async () => {
   const db = dbFor(riderId);
   await assertFails(getDocs(collection(db, 'riderCodes')));
+});
+
+// ---- products: each station owner manages only their own station ----
+
+const otherStationId = 'station-2';
+const otherOwnerId = 'owner-2';
+
+async function seedOtherStationOwner() {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, `stations/${otherStationId}`), {
+      ownerId: otherOwnerId,
+      status: 'active',
+    });
+    await setDoc(doc(db, `users/${otherOwnerId}`), {
+      role: 'owner',
+      stationId: otherStationId,
+      name: 'Other owner',
+    });
+  });
+}
+
+async function seedProduct() {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), `stations/${stationId}/products/product-1`),
+      { name: 'Water', capacity: '5 gallon', price: 35, isAvailable: true },
+    );
+  });
+}
+
+test('station owner can add, update and delete their own products', async () => {
+  const db = dbFor(ownerId);
+  const product = doc(db, `stations/${stationId}/products/product-1`);
+  await assertSucceeds(
+    setDoc(product, { name: 'Water', capacity: '5 gallon', price: 35 }),
+  );
+  await assertSucceeds(updateDoc(product, { price: 40 }));
+  await assertSucceeds(deleteDoc(product));
+});
+
+test('customer cannot change or delete a product', async () => {
+  await seedProduct();
+  const product = doc(dbFor(customerId), `stations/${stationId}/products/product-1`);
+  await assertFails(updateDoc(product, { price: 1 }));
+  await assertFails(deleteDoc(product));
+});
+
+test('another station owner cannot change or delete these products', async () => {
+  await seedProduct();
+  await seedOtherStationOwner();
+  const product = doc(dbFor(otherOwnerId), `stations/${stationId}/products/product-1`);
+  await assertFails(updateDoc(product, { price: 1 }));
+  await assertFails(deleteDoc(product));
+});
+
+// ---- rider cash and ratings ----
+
+async function seedDeliveredCashOrder(overrides = {}) {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), `stations/${stationId}/orders/order-cash`),
+      orderData({
+        status: 'delivered',
+        riderId,
+        paymentKind: 'on_delivery',
+        paymentStatus: 'paid',
+        ...overrides,
+      }),
+    );
+  });
+}
+
+test('station owner can mark rider cash as received once', async () => {
+  await seedDeliveredCashOrder();
+  const order = doc(dbFor(ownerId), `stations/${stationId}/orders/order-cash`);
+  await assertSucceeds(updateDoc(order, { remittedAt: serverTimestamp() }));
+  await assertFails(updateDoc(order, { remittedAt: serverTimestamp() }));
+});
+
+test('rider cannot mark their own cash as received', async () => {
+  await seedDeliveredCashOrder();
+  await assertFails(
+    updateDoc(
+      doc(dbFor(riderId), `stations/${stationId}/orders/order-cash`),
+      { remittedAt: serverTimestamp() },
+    ),
+  );
+});
+
+test('rider can read ratings only for their own deliveries', async () => {
+  await seedDeliveredCashOrder();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(
+        context.firestore(),
+        `stations/${stationId}/orders/order-cash/feedback/${customerId}`,
+      ),
+      { rating: 5, comment: 'Fast', createdAt: serverTimestamp() },
+    );
+  });
+  const path = `stations/${stationId}/orders/order-cash/feedback/${customerId}`;
+  await assertSucceeds(getDoc(doc(dbFor(riderId), path)));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'users/rider-2'), {
+      role: 'rider',
+      stationId,
+      name: 'Other rider',
+    });
+  });
+  await assertFails(getDoc(doc(dbFor('rider-2'), path)));
+});
+
+test('station owner cannot start or complete a delivery', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), `stations/${stationId}/orders/order-assigned`),
+      orderData({ status: 'rider_assigned', riderId }),
+    );
+  });
+  const order = doc(dbFor(ownerId), `stations/${stationId}/orders/order-assigned`);
+  await assertFails(
+    updateDoc(order, {
+      status: 'out_for_delivery',
+      'statusTimes.out_for_delivery': serverTimestamp(),
+    }),
+  );
+});
+
+test('assigned rider can start their delivery', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), `stations/${stationId}/orders/order-assigned`),
+      orderData({ status: 'rider_assigned', riderId }),
+    );
+  });
+  await assertSucceeds(
+    updateDoc(
+      doc(dbFor(riderId), `stations/${stationId}/orders/order-assigned`),
+      {
+        status: 'out_for_delivery',
+        'statusTimes.out_for_delivery': serverTimestamp(),
+      },
+    ),
+  );
+});
+
+// ---- store pickup ----
+
+test('customer can place a store pickup order with no delivery fee', async () => {
+  const db = dbFor(customerId);
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, `stations/${stationId}/orders/order-pickup`),
+    orderData({ fulfillment: 'pickup', deliveryFee: 0, total: 60 }),
+  );
+  batch.set(doc(db, `stations/${stationId}/counters/orders`), {
+    count: 1,
+    lastOrderId: 'order-pickup',
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('store pickup order cannot carry a delivery fee', async () => {
+  const db = dbFor(customerId);
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, `stations/${stationId}/orders/order-pickup`),
+    orderData({ fulfillment: 'pickup' }),
+  );
+  batch.set(doc(db, `stations/${stationId}/counters/orders`), {
+    count: 1,
+    lastOrderId: 'order-pickup',
+  });
+  await assertFails(batch.commit());
+});
+
+async function seedConfirmedPickup() {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(
+      doc(context.firestore(), `stations/${stationId}/orders/order-pickup`),
+      orderData({
+        fulfillment: 'pickup',
+        deliveryFee: 0,
+        total: 60,
+        status: 'confirmed',
+      }),
+    );
+  });
+}
+
+test('station owner can hand over a pickup order and collect the cash', async () => {
+  await seedConfirmedPickup();
+  await assertSucceeds(
+    updateDoc(
+      doc(dbFor(ownerId), `stations/${stationId}/orders/order-pickup`),
+      {
+        status: 'delivered',
+        'statusTimes.delivered': serverTimestamp(),
+        paymentStatus: 'paid',
+        paidAt: serverTimestamp(),
+      },
+    ),
+  );
+});
+
+test('station owner cannot assign a rider to a pickup order', async () => {
+  await seedConfirmedPickup();
+  await assertFails(
+    updateDoc(
+      doc(dbFor(ownerId), `stations/${stationId}/orders/order-pickup`),
+      {
+        status: 'rider_assigned',
+        'statusTimes.rider_assigned': serverTimestamp(),
+        riderId,
+        riderName: 'Rider',
+      },
+    ),
+  );
 });

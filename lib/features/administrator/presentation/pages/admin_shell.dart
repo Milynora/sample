@@ -42,6 +42,12 @@ class _AdminShellState extends State<AdminShell> {
   late final SubscriptionService _subscriptionService = SubscriptionService();
   late final UserService _userService = UserService();
 
+  // Created once, so a tab tap does not restart the Firestore listeners.
+  late final _stationsStream = _stationService.watchAllStations();
+  late final _requestsStream = _subscriptionService.watchAll();
+  late final _ordersStream = _orderService.watchAllOrders();
+  late final _usersStream = _userService.watchAllUsers();
+
   @override
   void initState() {
     super.initState();
@@ -120,7 +126,7 @@ class _AdminShellState extends State<AdminShell> {
       return _messageScreen('Sign in with an administrator account.');
     }
     return StreamBuilder<List<backend_station.Station>>(
-      stream: _stationService.watchAllStations(),
+      stream: _stationsStream,
       builder: (context, stationSnapshot) {
         if (stationSnapshot.hasError) {
           return _messageScreen(
@@ -131,7 +137,7 @@ class _AdminShellState extends State<AdminShell> {
           return _messageScreen('Loading stations…', loading: true);
         }
         return StreamBuilder<List<backend_request.SubscriptionRequest>>(
-          stream: _subscriptionService.watchAll(),
+          stream: _requestsStream,
           builder: (context, requestSnapshot) {
             if (requestSnapshot.hasError) {
               return _messageScreen(
@@ -145,7 +151,7 @@ class _AdminShellState extends State<AdminShell> {
               );
             }
             return StreamBuilder<List<backend_order.AppOrder>>(
-              stream: _orderService.watchAllOrders(),
+              stream: _ordersStream,
               builder: (context, orderSnapshot) {
                 if (orderSnapshot.hasError) {
                   return _messageScreen(
@@ -159,7 +165,7 @@ class _AdminShellState extends State<AdminShell> {
                   );
                 }
                 return StreamBuilder<List<AppUser>>(
-                  stream: _userService.watchAllUsers(),
+                  stream: _usersStream,
                   builder: (context, userSnapshot) {
                     if (userSnapshot.hasError) {
                       return _messageScreen(

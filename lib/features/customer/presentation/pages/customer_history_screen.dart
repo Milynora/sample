@@ -10,10 +10,12 @@ class CustomerHistoryScreen extends StatelessWidget {
     super.key,
     required this.orders,
     required this.onTrackOrder,
+    this.logoUrl = '',
   });
 
   final List<CustomerOrder> orders;
   final ValueChanged<CustomerOrder> onTrackOrder;
+  final String logoUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +24,8 @@ class CustomerHistoryScreen extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            const CustomerHeader(
+            CustomerHeader(
+              logoUrl: logoUrl,
               title: 'Order history',
               subtitle: 'Your previous water refills',
             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../../core/app_network_image.dart';
 
 import '../../../../theme/app_colors.dart';
 import '../../../../theme/app_components.dart';
@@ -14,11 +15,13 @@ class OwnerProductsScreen extends StatelessWidget {
     required this.products,
     required this.onProductSaved,
     required this.onProductAvailabilityChanged,
+    required this.onProductDeleted,
   });
 
   final List<WaterProduct> products;
   final Future<bool> Function(WaterProduct) onProductSaved;
   final Future<bool> Function(WaterProduct, bool) onProductAvailabilityChanged;
+  final Future<bool> Function(WaterProduct) onProductDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -66,14 +69,13 @@ class OwnerProductsScreen extends StatelessWidget {
                                             13,
                                           ),
                                         ),
-                                        child: Image.network(
-                                          product.imageUrl,
+                                        child: AppNetworkImage(
+                                          url: product.imageUrl,
                                           fit: BoxFit.contain,
-                                          errorBuilder: (_, _, _) =>
-                                              const Icon(
-                                                LucideIcons.droplet,
-                                                color: AppColors.primary,
-                                              ),
+                                          fallback: const Icon(
+                                            LucideIcons.droplet,
+                                            color: AppColors.primary,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -83,14 +85,14 @@ class OwnerProductsScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      product.capacity,
+                                      product.name,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      '${product.name} · ${formatPeso(product.price)} · ${product.isAvailable ? 'Available' : 'Unavailable'}',
+                                      '${product.detail.isEmpty ? '' : '${product.detail} · '}${formatPeso(product.price)} · ${product.isAvailable ? 'Available' : 'Unavailable'}',
                                       style: const TextStyle(
                                         color: AppColors.textSecondary,
                                         fontSize: 12,
@@ -100,7 +102,7 @@ class OwnerProductsScreen extends StatelessWidget {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Edit ${product.capacity}',
+                                tooltip: 'Edit ${product.name}',
                                 onPressed: () =>
                                     _openProductForm(context, product: product),
                                 icon: const Icon(LucideIcons.pencil),
@@ -120,13 +122,15 @@ class OwnerProductsScreen extends StatelessWidget {
                                           SnackBar(
                                             content: Text(
                                               product.isAvailable
-                                                  ? '${product.capacity} is now unavailable.'
-                                                  : '${product.capacity} is available for orders.',
+                                                  ? '${product.name} is now unavailable.'
+                                                  : '${product.name} is available for orders.',
                                             ),
                                           ),
                                         );
                                       }
                                     });
+                                  } else if (value == 'delete') {
+                                    _confirmDelete(context, product);
                                   }
                                 },
                                 itemBuilder: (_) => [
@@ -136,6 +140,13 @@ class OwnerProductsScreen extends StatelessWidget {
                                       product.isAvailable
                                           ? 'Mark unavailable'
                                           : 'Mark available',
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text(
+                                      'Delete product',
+                                      style: TextStyle(color: AppColors.error),
                                     ),
                                   ),
                                 ],
@@ -166,7 +177,49 @@ class OwnerProductsScreen extends StatelessWidget {
         builder: (_) => OwnerProductFormScreen(product: product),
       ),
     );
-    if (savedProduct != null) await onProductSaved(savedProduct);
+    if (savedProduct == null) return;
+    final saved = await onProductSaved(savedProduct);
+    if (saved && context.mounted) {
+      _showMessage(
+        context,
+        product == null ? 'Product added.' : 'Product updated.',
+      );
+    }
+  }
+
+  // Asks first, because a deleted product cannot be brought back.
+  Future<void> _confirmDelete(BuildContext context, WaterProduct product) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this product?'),
+        content: Text(
+          '${product.name} will be removed from your station and customers '
+          'will no longer see it. Past orders keep their details.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final deleted = await onProductDeleted(product);
+    if (deleted && context.mounted) {
+      _showMessage(context, '${product.name} was deleted.');
+    }
+  }
+
+  void _showMessage(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 

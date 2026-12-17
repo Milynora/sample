@@ -39,6 +39,7 @@ class CheckoutScreen extends StatefulWidget {
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
   late String _address;
+  bool _pickup = false; // store pickup instead of home delivery
   String _paymentMethod = 'Cash on delivery';
   backend_method.PaymentMethod? _backendPaymentMethod;
   final _referenceController = TextEditingController();
@@ -58,14 +59,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.dispose();
   }
 
-  double get _deliveryFee => widget.station?.deliveryFee ?? 0;
+  double get _deliveryFee => _pickup ? 0 : (widget.station?.deliveryFee ?? 0);
   double get _subtotal => widget.cart.entries.fold(
     0,
     (total, entry) => total + entry.key.price * entry.value,
   );
 
   String get _itemSummary => widget.cart.entries
-      .map((entry) => '${entry.value} × ${entry.key.capacity}')
+      .map((entry) => '${entry.value} × ${entry.key.name}')
       .join(' · ');
 
   @override
@@ -76,36 +77,74 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           children: [
             CustomerHeader(
               title: 'Checkout',
-              subtitle: 'Review your delivery details',
+              subtitle: 'Review your order details',
               onBack: () => Navigator.of(context).pop(),
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
                 children: [
-                  const SectionHeading(title: 'Delivery method'),
+                  const SectionHeading(title: 'How do you want it?'),
                   const SizedBox(height: 10),
                   CustomerCard(
                     padding: EdgeInsets.zero,
                     child: Column(
                       children: [
-                        const _CheckoutChoice(
+                        _CheckoutChoice(
                           icon: LucideIcons.house,
                           title: 'Home delivery',
-                          subtitle: 'Usually arrives in 20–40 minutes',
-                          selected: true,
+                          subtitle: 'A rider brings it to your address',
+                          selected: !_pickup,
+                          onTap: () => setState(() => _pickup = false),
                         ),
                         const Divider(height: 1, indent: 58),
                         _CheckoutChoice(
                           icon: LucideIcons.store,
                           title: 'Store pickup',
-                          subtitle: 'Not available yet',
-                          selected: false,
+                          subtitle: 'Pick it up at the station — no delivery fee',
+                          selected: _pickup,
+                          onTap: () => setState(() => _pickup = true),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 22),
+                  if (_pickup) ...[
+                    const SectionHeading(title: 'Pickup at'),
+                    const SizedBox(height: 10),
+                    CustomerCard(
+                      child: Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.store,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.station?.name ?? 'Your station',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  widget.station?.address ?? '',
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
                   SectionHeading(
                     title: 'Delivery address',
                     actionLabel: 'Edit',
@@ -137,6 +176,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ],
                     ),
                   ),
+                  ],
                   const SizedBox(height: 22),
                   const SectionHeading(title: 'Payment method'),
                   const SizedBox(height: 10),
@@ -190,7 +230,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    '${entry.value} × ${entry.key.capacity}',
+                                    '${entry.value} × ${entry.key.name}',
                                     style: const TextStyle(
                                       color: AppColors.textSecondary,
                                     ),
@@ -360,10 +400,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         );
         return;
       }
-      if (_address.trim().isEmpty || (user.phone?.trim().isEmpty ?? true)) {
+      if ((!_pickup && _address.trim().isEmpty) ||
+          (user.phone?.trim().isEmpty ?? true)) {
         setState(
-          () => _formError =
-              'Add a valid phone number and delivery address to your profile.',
+          () => _formError = _pickup
+              ? 'Add a valid phone number to your profile.'
+              : 'Add a valid phone number and delivery address to your profile.',
         );
         return;
       }
@@ -409,8 +451,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             )
             .toList(),
         phone: user.phone!.trim(),
-        address: _address.trim(),
-        landmark: user.landmark ?? '',
+        address: _pickup ? station.address : _address.trim(),
+        landmark: _pickup ? '' : (user.landmark ?? ''),
+        pickup: _pickup,
         note: '',
         method: method,
         referenceNo: method.kind == PaymentKind.online
@@ -435,9 +478,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         number:
             '#H2G-${orderId.substring(0, orderId.length < 6 ? orderId.length : 6).toUpperCase()}',
         createdAt: 'Just now',
-        total: _subtotal + station.deliveryFee,
+        total: _subtotal + _deliveryFee,
         status: 'Pending',
-        address: _address.trim(),
+        isPickup: _pickup,
+        address: _pickup ? station.address : _address.trim(),
         itemSummary: _itemSummary,
       );
       widget.onOrderPlaced(order);
@@ -462,24 +506,24 @@ class _CheckoutChoice extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.selected,
+    required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: Icon(
-        icon,
-        color: selected ? AppColors.primary : AppColors.textSecondary,
-      ),
+      onTap: onTap,
+      leading: Icon(icon, color: AppColors.primary),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
       ),
       trailing: Icon(
         selected ? LucideIcons.circleCheck : LucideIcons.circle,
@@ -488,4 +532,3 @@ class _CheckoutChoice extends StatelessWidget {
     );
   }
 }
-
